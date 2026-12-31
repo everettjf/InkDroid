@@ -1,13 +1,19 @@
-# InkDroid Reader 0.1.0 · 手机首次初始化
+# InkDroid Reader 0.1.1 · 手机首次初始化
 
 适用于能安装 armeabi-v7a 应用、使用 4 KiB 内存页的 Android 10 及以上设备。以 Pixel 6 为验证目标。仅支持 64 位应用的设备无法安装。无需电脑、Root 或 QEMU。
 
-首次设置页和底部工具栏均有 **EN** 或 **中文** 按钮。默认跟随系统，中文系统显示简体中文，其他系统显示英文。切换后会重启阅读器，重新打开书籍即可续读。系统文件选择器沿用手机的语言。已有 0.1.0 移动版请直接覆盖安装，避免卸载后丢失书库。
+首次设置页或底部工具栏点 **设置 → 语言** 可切换语言。默认跟随系统，中文系统显示简体中文，其他系统显示英文。切换后会重启阅读器，重新打开书籍即可续读。系统文件选择器沿用手机的语言。已有 0.1.0 移动版请直接覆盖安装，避免卸载后丢失书库。
 
-1. 安装 `InkDroid-0.1.0.apk`。它使用独立包名 `dev.inkdroid.mobile`，与旧版个人包的书库、进度相互独立。系统若提示 32 位应用兼容性，确认后继续。
+1. 安装 `InkDroid-0.1.1.apk`。它使用独立包名 `dev.inkdroid.mobile`，与旧版个人包的书库、进度相互独立。系统若提示 32 位应用兼容性，确认后继续。
 2. 预留 2.2 GiB 空间，首次打开选择固件来源。选 **Choose a local .bin file** 可离线导入[亚马逊原始固件](https://s3.amazonaws.com/firmwaredownloads/update_kindle_all_new_paperwhite_12th_5.20.1.bin)，仅接受 Paperwhite 第 12 代 5.20.1。选 **Download from Amazon** 下载约 393 MiB，建议使用 Wi-Fi。中断后点 **Resume download** 继续下载。
 3. 保持初始化界面打开。两种方式都会校验完整固件、解包并创建离线书库。取消选取或校验失败会返回选择页，不会自动联网。成功后清理临时文件，保留你选取的原文件。下次启动直接进入桌面。
 4. 在图书馆（Library） 里打开 InkDroid Field Notes。遇到登录提示点取消（Cancel）。用导入 MOBI（Import MOBI） 导入可信、无 DRM 的 MOBI6/7 或包含同格式的 .azw，单本不超过 128 MiB。点左右边缘翻页。点击关闭图书（Close book）后可从书库续读。卸载或清除应用数据会丢失本地书库和进度。
+
+## 检查应用更新
+
+从 0.1.0 升级需先手动下载并覆盖安装 0.1.1。以后可以在 **设置 → 检查更新** 中查询 GitHub 正式版。阅读器启动后会在后台检查，成功后 24 小时内不会自动重复检查。可在设置中关闭每天检查更新。
+
+选择“下载更新”后，在浏览器下载 APK，再按 Android 提示确认安装。选择“明天提醒”或“跳过此版”后仍可手动检查。更新只针对 InkDroid，不更换 Kindle 固件。
 
 ## 来源和许可
 
@@ -21,10 +27,10 @@ APK 包含项目代码、示例和 Debian 的显示组件。各组件版权声�
 
 ```sh
 bash native/mobile.sh /path/to/rootfs.img
-shasum -a 256 -c build/InkDroid-0.1.0.apk.sha256
+shasum -a 256 -c build/InkDroid-0.1.1.apk.sha256
 bash scripts/test.sh
 "/Applications/Android Studio.app/Contents/jbr/Contents/Home/bin/java" -Xmx64m -cp build/test \
-    dev.inkdroid.nativehost.FirmwareTest build/InkDroid-0.1.0.apk build
+    dev.inkdroid.nativehost.FirmwareTest build/InkDroid-0.1.1.apk build
 ```
 
 最后一条会测试错误文件拒绝、真实下载中断与续传、使用签名包内清单解包。末尾可追加本地 .bin 路径跳过下载。测试数据保留在 build/pw6-* 供比对，不能发布。发布前用全新应用数据实测下载、开书、翻页、关闭、强制停止和再次打开。不要发布个人版 InkDroidReader.apk、开发版、签名材料、提取目录或固件。

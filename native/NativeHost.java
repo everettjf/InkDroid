@@ -47,22 +47,37 @@ public final class NativeHost extends Activity {
         }
     }
 
+    private AppUpdates updates;
+
+    @Override public void onWindowFocusChanged(boolean focused){
+        super.onWindowFocusChanged(focused);
+        if(focused && updates!=null)updates.present();
+    }
+
+    private Button settingsButton(){
+        Button button=button(tr("Settings","设置"));
+        button.setOnClickListener(v->updates.settings(this::showLanguage));
+        return button;
+    }
+
     private Button languageButton(){
         Button b=button(chinese?"中文":"EN");
         b.setContentDescription(tr("Language","语言"));
-        b.setOnClickListener(v->{
-            String[] choices={tr("System default","跟随系统"),"English","简体中文"};
-            int selected=getPreferences(0).getInt("language",0);
-            new android.app.AlertDialog.Builder(this)
-                .setTitle(tr("Language","语言"))
-                .setSingleChoiceItems(choices,selected,(d,i)->{
-                    d.dismiss();
-                    if(i==selected)return;
-                    getPreferences(0).edit().putInt("language",i).apply();
-                    recreate();
-                }).show();
-        });
+        b.setOnClickListener(v->showLanguage());
         return b;
+    }
+
+    private void showLanguage(){
+        String[] choices={tr("System default","跟随系统"),"English","简体中文"};
+        int selected=getPreferences(0).getInt("language",0);
+        new android.app.AlertDialog.Builder(this)
+            .setTitle(tr("Language","语言"))
+            .setSingleChoiceItems(choices,selected,(d,i)->{
+                d.dismiss();
+                if(i==selected)return;
+                getPreferences(0).edit().putInt("language",i).apply();
+                recreate();
+            }).show();
     }
 
     private boolean mobile,personal,returnToLibrary;
@@ -253,6 +268,7 @@ public final class NativeHost extends Activity {
         int pref=getPreferences(0).getInt("language",0);
         chinese=mobile && (pref==2 || (pref==0 &&
             "zh".equals(getResources().getConfiguration().getLocales().get(0).getLanguage())));
+        if(mobile)updates=new AppUpdates(this,chinese);
         personal=mobile || getPackageName().equals("dev.inkdroid.reader");
         if(personal){
             text.setGravity(Gravity.CENTER);
@@ -319,7 +335,11 @@ public final class NativeHost extends Activity {
         local.setOnClickListener(v->startActivityForResult(
             new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT)
                 .addCategory(android.content.Intent.CATEGORY_OPENABLE).setType("*/*"),43));
-        body.addView(languageButton());
+        LinearLayout options=new LinearLayout(this);
+        options.setGravity(Gravity.CENTER);
+        options.addView(languageButton());
+        options.addView(settingsButton());
+        body.addView(options);
         setContentView(page);
     }
 
@@ -696,8 +716,8 @@ public final class NativeHost extends Activity {
                 leave.setOnClickListener(v->finish());
                 controls.addView(leave);
                 if(mobile){
-                    controls.addView(languageButton());
-                    float[] weights={1.4f,1.3f,.65f,.65f};
+                    controls.addView(settingsButton());
+                    float[] weights={1.27f,1.22f,.56f,.95f};
                     for(int i=0;i<controls.getChildCount();i++){
                         Button item=(Button)controls.getChildAt(i);
                         item.setMinWidth(0);
@@ -714,7 +734,7 @@ public final class NativeHost extends Activity {
                         .setMessage(tr("Tap Library to open the sample, or Import MOBI to add a DRM-free MOBI6/7 book. If Kindle asks you to sign in, tap Cancel. Your place is saved on this device as you read.","点图书馆打开示例书，或点导入 MOBI 添加未加密的 MOBI6/7 图书。如遇登录提示，请点取消。阅读进度会自动保存在本机。"))
                         .setPositiveButton(tr("Got it","知道了"),(dialog,which)->getPreferences(0).edit().putBoolean("welcome",true).apply())
                         .show();
-                }
+                } else if(mobile)updates.onLaunch();
                 new Thread(panel,"X11 display").start();
             });
         }
