@@ -10,10 +10,16 @@ mkdir -p build
 out=$(mktemp -d "$PWD/build/native.XXXXXX")
 trap 'python3 -c "import shutil,sys; shutil.rmtree(sys.argv[1])" "$out"' EXIT
 mkdir -p "$out/classes"
-python3 native/prepare.py "$1" "$out" "$sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/darwin-x86_64/bin/llvm-readelf"
+deps="${INK_DISPLAY_DEPS:-$PWD/work/native-display}"
+bash native/fetch-display.sh "$deps"
+bash native/display-root.sh "$1" "$deps" "$out/root"
+python3 -m pip install --require-hashes --only-binary=:all: --no-deps --target "$out/font-tools" -r native/fonts-requirements.txt
+PYTHONPATH="$out/font-tools" python3 native/prepare.py "$out/root" "$out" "$sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/darwin-x86_64/bin/llvm-readelf"
 "$sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/darwin-x86_64/bin/armv7a-linux-androideabi29-clang" -O2 -Wall -fno-stack-protector -static -Wl,--image-base=0x30000000 native/host.c -o "$out/lib/armeabi-v7a/libhost.so"
 "$sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/darwin-x86_64/bin/clang" --target=armv7a-linux-gnueabihf -fuse-ld=lld -O2 -Wall -nostdlib -fPIE -pie -Wl,--dynamic-linker=/lib/ld-linux-armhf.so.3 -Wl,-z,noexecstack native/render.c "$1/usr/lib/libfpdfemb.so" "$1/lib/libc.so.6" -o "$out/lib/armeabi-v7a/librender.so"
-"$sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/darwin-x86_64/bin/clang" --target=armv7a-linux-gnueabihf -fuse-ld=lld -O2 -Wall -nostdlib -shared -fPIC -Wl,-z,noexecstack native/compat.c "$1/lib/libc.so.6" -o "$out/lib/armeabi-v7a/libcompat.so"
+"$sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/darwin-x86_64/bin/clang" --target=armv7a-linux-gnueabihf -fuse-ld=lld -O2 -Wall -nostdlib -fPIE -pie -Wl,--dynamic-linker=/lib/ld-linux-armhf.so.3 -Wl,-z,noexecstack native/pointer.c "$1/usr/lib/liblipc.so" "$1/usr/lib/libX11.so.6" "$1/usr/lib/libXtst.so.6" "$1/lib/libc.so.6" -o "$out/lib/armeabi-v7a/libpointer.so"
+"$sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/darwin-x86_64/bin/clang" --target=armv7a-linux-gnueabihf -fuse-ld=lld -O2 -Wall -fno-builtin-fopen -nostdlib -shared -fPIC -Wl,-z,noexecstack native/compat.c "$1/lib/libc.so.6" -o "$out/lib/armeabi-v7a/libcompat.so"
+python3 native/book.py "$out/assets/sample.azw"
 swift tests/Book.swift "$out/assets/sample.pdf"
 javac --release 11 -cp "$jar" -d "$out/classes" native/*.java
 aapt2 link -I "$jar" --manifest native/AndroidManifest.xml -o "$out/base.apk"

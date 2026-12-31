@@ -8,8 +8,8 @@ debugfs=${DEBUGFS:-$(command -v debugfs || echo /opt/homebrew/opt/e2fsprogs/sbin
 test -f "$image" && test -x "$debugfs" || { echo "Missing image or debugfs" >&2; exit 1; }
 mkdir -p work
 out=$(mktemp -d "$PWD/work/native-root.XXXXXX")
-mkdir -p "$out/usr" "$out/opt/amazon"
-for path in lib bin usr/bin usr/lib usr/java app opt/amazon/ebook; do
+mkdir -p "$out/usr" "$out/opt/amazon" "$out/opt/var/local" "$out/usr/share"
+for path in lib bin usr/bin usr/lib usr/java app opt/amazon/ebook opt/var/local/reg usr/share/cc usr/share/ccat usr/share/icu etc; do
     "$debugfs" -R "rdump /$path $out/$(dirname "$path")" "$image" 2>>"$out/extract.log"
     test -d "$out/$path" || { echo "See $out/extract.log" >&2; exit 1; }
 done

@@ -13,7 +13,7 @@ libs = out / "lib/armeabi-v7a"
 assets = out / "assets"
 libs.mkdir(parents=True)
 assets.mkdir()
-targets = ["app/bin/KPPMainApp","bin/busybox", "usr/bin/dbus-daemon", "usr/bin/dbus-send", "usr/bin/lipc-probe",
+targets = ["usr/bin/Xvfb","usr/bin/xkbcomp","usr/bin/xwininfo","usr/lib/libXtst.so.6","usr/bin/lipc-get-prop","usr/bin/lipc-set-prop","app/bin/KPPMainApp","bin/busybox", "usr/bin/dbus-daemon", "usr/bin/dbus-send", "usr/bin/lipc-probe",
            "usr/bin/lipc-daemon", "usr/bin/Xorg", "usr/bin/pdfreader", "usr/bin/kfxreader",
            "usr/bin/appmgrd", "usr/bin/app_ereader", "usr/java/bin/java", "lib/ld-linux-armhf.so.3"]
 targets += [str(p.relative_to(root)) for p in sorted((root / "usr/java/lib").glob("lib*.so"))
@@ -31,6 +31,8 @@ def resolve(path):
     path.relative_to(root)
     return path
 
+targets += ["usr/bin/register","usr/bin/xev","usr/bin/dynconfig","usr/bin/get-dynconf-value","usr/bin/devcap-daemon","usr/bin/devcap-get-feature"]
+targets += [str(f.relative_to(root)) for sub in ["usr/lib/lua","usr/lib/ccat","usr/lib/pango/1.6.0/modules"] for f in sorted((root/sub).glob("*.so")) if f.name!="libyjextractorE.so"]
 seen = {}
 mapping = {}
 while targets:
@@ -77,16 +79,52 @@ print(len(seen),"ARM32 files")
 
 # Only unpack the runtime and GUI files needed for this private offline experiment.
 with (assets/"resources").open("w") as listing:
-    for sub in ["usr/java/conf","usr/java/lib/tzdb.dat","usr/java/lib/security","opt/amazon/ebook/lib",
-                "opt/amazon/ebook/booklet","opt/amazon/ebook/config","opt/amazon/ebook/bin/init.xargs"]:
+    for sub in ["opt/var/local/reg/ServerConfig.db","etc/pango","usr/lib/ccat","usr/lib/lua","usr/share/cc","usr/share/ccat","etc/lipc-daemon-props.conf","etc/lipc-daemon-events.conf","etc/version.txt","etc/prettyversion.txt","etc/deviceConfig.conf","etc/deviceTypes.conf","app/contextual_action_bar","app/kux_toolbar","app/kpp_app_cmds.json","usr/share/icu","opt/var/local/reg/prereg.db","usr/share/X11/xkb","app/KPPMainApp","app/registry","usr/java/conf","usr/java/lib/tzdb.dat","usr/java/lib/security","opt/amazon/ebook/lib",
+                "opt/amazon/ebook/booklet","opt/amazon/ebook/security","opt/amazon/ebook/config","opt/amazon/ebook/bin/init.xargs"]:
         src=root/sub
         for f in sorted(src.rglob("*")) if src.is_dir() else [src]:
             if not f.is_file() or f.is_symlink():
                 continue
             if sub.endswith(("/lib","booklet")) and f.suffix!=".jar":
                 continue
+            if sub in ("usr/lib/ccat","usr/lib/lua") and f.suffix!=".lua":continue
             rel=f.relative_to(root)
             dest=assets/rel
             dest.parent.mkdir(exist_ok=True,parents=True)
             shutil.copyfile(f,dest)
             print(rel,file=listing)
+
+from PySquashfsImage import SquashFsImage
+with SquashFsImage.from_file(str(root/"usr/java/lib/fonts.sqsh")) as image, (assets/"resources").open("a") as listing:
+    for font in image:
+        name=Path(str(font.path)).name
+        if font.is_file and name.endswith((".ttf",".otf")) and name.startswith(("Amazon","Bookerly","Caecilia","Helvetica","Baskerville")):
+            rel=Path("usr/java/lib/fonts")/name
+            (assets/rel).parent.mkdir(parents=True,exist_ok=True)
+            (assets/rel).write_bytes(image.read_file(font.inode))
+            print(rel,file=listing)
+
+# glibc's LOCPATH uses individual locale files. The PW6 ships a single
+# little-endian locale archive inside a read-only SquashFS volume.
+with SquashFsImage.from_file(str(root/"usr/lib/locale.sqsh")) as image:
+    archive=image.read_file(next(item.inode for item in image if str(item.path)=="/locale-archive"))
+header=struct.unpack_from("<14I",archive)
+if header[0]!=0xde020109:
+    raise ValueError("Unexpected locale archive")
+categories="CTYPE NUMERIC TIME COLLATE MONETARY MESSAGES ALL PAPER NAME ADDRESS TELEPHONE MEASUREMENT IDENTIFICATION".split()
+with (assets/"resources").open("a") as listing:
+    for _,name,record in struct.iter_unpack("<III",archive[header[2]:header[2]+12*header[4]]):
+        if not name or not archive.startswith(b"en_US.utf8\0",name):
+            continue
+        for index,category in enumerate(categories):
+            if category=="ALL":continue
+            start,size=struct.unpack_from("<II",archive,record+4+8*index)
+            if not size or start+size>len(archive):raise ValueError(category)
+            rel=Path("usr/lib/locale/en_US.utf8")/("LC_"+category)
+            if category=="MESSAGES":rel=rel/"SYS_LC_MESSAGES"
+            (assets/rel).parent.mkdir(parents=True,exist_ok=True)
+            (assets/rel).write_bytes(archive[start:start+size])
+            print(rel,file=listing)
+        break
+    else:
+        raise ValueError("PW6 English locale unavailable")

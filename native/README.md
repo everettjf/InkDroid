@@ -2,7 +2,9 @@
 
 This is an independent Android app, `dev.inkdroid.nativehost`. It runs ARM32 programs from a local PW6 5.20.1 image directly on an ARM32-capable Android kernel. It has no QEMU dependency, emulator backend or network permission. The original full-system app remains separate.
 
-**What you see** is a native rendering test. The phone executes the firmware's `libfpdfemb.so` on a generated 24-page PDF. Android draws the controls and presents each grayscale frame. The demo remembers the last page. It does not launch a working Kindle Home or display the original reader UI.
+Tap **Kindle desktop · experimental** to start the original KPPMainApp. Allow about a minute for offline services to time out. Home and Library render on the Pixel 6. Cancel the optional sign-in prompt. Select **Open field notes** below the display to open the generated MOBI7 sample in the original KPP reader. Dismiss any first-run tips. Tap the right edge for the next page, the left edge for the previous page, or the top for the reader controls. **Close book** returns to the desktop. Android Back or **Exit** leaves the desktop.
+
+The button sends a LIPC open request directly to the reader. The book is not indexed in Library. This build does not support importing arbitrary books or restoring the original reader's position. The sample PDF on the initial screen uses the stock libfpdfemb.so with Android controls.
 
 ## Reproduce on Apple Silicon
 
@@ -15,7 +17,9 @@ adb -s "$ANDROID_SERIAL" install --no-incremental -r build/InkDroidNative.apk
 adb -s "$ANDROID_SERIAL" shell am start -n dev.inkdroid.nativehost/.NativeHost
 ```
 
-Keep the debug APK private. It contains proprietary files copied from the local firmware. The repository contains only the experiment's source. No firmware files, signed APKs or private keys should be committed. The demo opens only its own test PDF.
+Add `--ez desktop true` to the start command for direct launch. The build fetches SHA-256 pinned Debian armhf display packages and PySquashfsImage. It requires Python 3 with pip, Swift, bsdtar, debugfs and the Android toolchain in build.sh.
+
+Keep the debug APK private. It contains proprietary files copied from the local firmware. The repository contains only the experiment's source. No firmware files, signed APKs or private keys should be committed. Only the generated test documents are bundled.
 
 ## How it works
 
@@ -23,6 +27,12 @@ Keep the debug APK private. It contains proprietary files copied from the local 
 - The standalone ARM host maps the firmware's glibc interpreter and supplies an ELF startup stack. Android handles normal Linux calls. Unsupported calls reported to the host via SIGSYS return ENOSYS. This leaves Android permissions unchanged and does not implement all Linux semantics. In particular robust futex registration remains unsupported.
 - A small compatibility library supplies the app's own UID information, process-relative paths for Java, and the POSIX accept interface over the app-local D-Bus socket. The PDF client uses the [Foxit Embedded API](https://cdn01.foxitsoftware.com/pub/foxit/special/docs/group___f_p_d_f_a_p_i.html) and its [file access callbacks](https://cdn02.foxitsoftware.com/pub/foxit/special/docs/struct_f_p_d_f_e_m_b___f_i_l_e___a_c_c_e_s_s.html).
 - [NixBox](https://github.com/ecooxai/nixbox) and [iDroid](https://github.com/tiann/iDroid) informed the architecture. This prototype uses a separate ARM32 implementation.
+
+## Display and system services
+
+Xvfb runs at 1080 × 1440 and 300 DPI inside the Android app. Panel reads the XWD framebuffer and sends scaled touch coordinates over a pipe to the XTest client. The host maps firmware paths, board data and the display socket into private storage. It serves a synthetic device ID for local offline use. Ordinary Linux calls run directly, without intercepting every syscall.
+
+The app uses D-Bus and LIPC to launch KPP views directly. The full Java framework, IPCN across processes, catalog indexing, accounts and cloud services remain incomplete. No Android system services are installed. Private logs include files/home.log and files/display.log.
 
 ## Pixel 6 checks
 
@@ -36,5 +46,3 @@ adb -s "$ANDROID_SERIAL" shell run-as dev.inkdroid.nativehost cat files/framewor
 On Android 17 the original BusyBox, glibc 2.35, Xorg version command, Corretto 21.0.12, D-Bus method call, and LIPC service listing worked. The Java Concierge framework reached the startup of portability-impl and KAF, then exited with code 2. Xorg and KPPMainApp did not produce a desktop during the short probes. The pdfreader executable entered main and exited with 255. The KFX reader printed help. None of those command-line checks establish working GUI services.
 
 One run of the simple sample on pages 3 through 22 measured 30 ms median and 41 ms nearest-rank P95. Timing starts at the Android page request in the worker and ends at bitmap creation. It includes the guest library, pipe transfer and pixel conversion. It excludes input dispatch, display presentation and first-page initialization. A cold app restart restored page 22.
-
-The main remaining work is a functional X display and input backend, the device service contracts and the Java framework startup sequence. This diagnostic build starts each probe separately, with a short timeout. It does not yet orchestrate them into a running Kindle session.

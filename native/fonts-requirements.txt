@@ -1,0 +1,1 @@
+PySquashfsImage==0.9.0 --hash=sha256:a8ea154bf946f985c65fab7d8c08dc73da7ad47a0aebf0d13ae50ae56e369f90

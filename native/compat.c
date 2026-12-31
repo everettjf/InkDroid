@@ -25,10 +25,14 @@ int readlink(const char *path,char *buf,size_t len) {
     return real(path,buf,len);
 }
 
+extern char *strstr(const char *,const char *);
+static const char *local(const char *,char *);
 void *dlopen(const char *file,int flags) {
     void *(*real)(const char *,int)=dlsym(NEXT,"dlopen");
+    if(file && strstr(file,"/libawt_headless.so"))return real("libawt_headless.so",flags);
     if (file && !strcmp(file,"/usr/lib/liblipc.so")) return real("liblipc.so.1.0",flags);
-    return real(file,flags);
+    char b[4096];
+    return real(local(file,b),flags);
 }
 
 extern int getpgid(int);
@@ -56,6 +60,7 @@ char *realpath(const char *path,char *dst) {
     char *(*real)(const char *,char *)=dlsym(NEXT,"realpath");
     char jvm[512];
     snprintf(jvm,sizeof jvm,"%s/lib/server/libjvm.so",getenv("JAVA_HOME"));
-    if (!strcmp(path,jvm)) return dst?strcpy(dst,path):strdup(path);
+    if (!strcmp(path,jvm) || strstr(path,"/usr/java/lib/libawt")) return dst?strcpy(dst,path):strdup(path);
     return real(path,dst);
 }
+#include "display.c"

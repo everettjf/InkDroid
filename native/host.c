@@ -25,6 +25,10 @@ static void trace_fault(int signum, siginfo_t *info, void *ctx) {
         pc>>=4; addr>>=4;
     }
     write(2,msg,sizeof(msg)-1);
+    unsigned lr=((ucontext_t *)ctx)->uc_mcontext.arm_lr;
+    char link[]="LR=00000000\n";
+    for(int i=0;i<8;i++){link[10-i]="0123456789abcdef"[lr&15];lr>>=4;}
+    write(2,link,sizeof link-1);
     _exit(128+signum);
 }
 
@@ -48,7 +52,7 @@ static void require(int ok) { if (!ok) { errno=ENOEXEC; fail("PW6 interpreter");
 
 int main(int argc, char **argv, char **envp) {
     // Bound the lifetime of non-interactive boot probes, never the PDF session.
-    if (!getenv("INK_READER")) alarm(15);
+    if (!getenv("INK_READER") && !getenv("INK_SESSION")) alarm(15);
     require(argc>=3 && getpagesize()==4096);
     int fd=open(argv[1],O_RDONLY|O_CLOEXEC);
     if (fd<0) fail("open interpreter");
@@ -116,6 +120,9 @@ int main(int argc, char **argv, char **envp) {
     sa.sa_sigaction=trace_fault;
     sigaction(SIGSEGV,&sa,NULL);
     sigaction(SIGBUS,&sa,NULL);
+    sigaction(SIGILL,&sa,NULL);
+
+    sigaction(SIGFPE,&sa,NULL);
 
     __asm__ volatile("mov sp,%0\n bx %1" :: "r"(sp),"r"(entry):"memory");
     __builtin_unreachable();
