@@ -241,6 +241,8 @@ MAP2(int,statvfs,void*)
 // service-unavailable result immediately instead of retrying for 30 s.
 int libreg_init(void){return 19;}
 
+#include "progress.c"
+
 // KPP Library asks appmgrd to start a local file. The stock manager waits
 // for the Java framework. Route only our own catalog files to the KPP reader.
 int LipcSetStringProperty(void *handle,const char *source,const char *prop,const char *value){
@@ -255,8 +257,8 @@ int LipcSetStringProperty(void *handle,const char *source,const char *prop,const
         while((key[len]>='0' && key[len]<='9') || (key[len]>='a' && key[len]<='f'))len++;
         if(sample || (len==32 && !strcmp(key+len,".azw"))){
             char params[320];
-            snprintf(params,sizeof params,"{\"uri\":\"%s\",\"bookFormat\":\"mobi7\",\"position\":\"0\",\"asin\":\"%.*s\",\"cdeType\":\"PDOC\"}",
-                value,sample?10:32,sample?"INKDROID01":key);
+            snprintf(params,sizeof params,"{\"uri\":\"%s\",\"bookFormat\":\"mobi7\",\"openToPosition\":\"%u\",\"asin\":\"%.*s\",\"cdeType\":\"PDOC\"}",
+                value,select_book(key),sample?10:32,sample?"INKDROID01":key);
             return sendprop(handle,"com.lab126.kppReader","openDocumentWithParams",params);
         }
     }

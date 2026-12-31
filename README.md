@@ -4,6 +4,12 @@ InkDroid runs a Kindle Paperwhite 6 reader locally on an arm64 Android device. I
 
 **Developer preview** · PW6 production firmware 5.20.1 · One reader instance and one optional PDF. The debug APK is built locally. The repository does not include proprietary firmware, books, or a ready-made disk.
 
+## InkDroid Reader 0.2.0
+
+[从零安装与升级](native/INSTALL.zh-CN.md) · [Personal APK build](native/README.md)
+
+The native reader opens directly into Kindle Home and remembers your place in each local book. On a compatible ARM32 Android device, install the personal APK and tap Library to try the sample. Build locally from the pinned PW6 image. The public source package excludes Amazon firmware and signing material.
+
 ## Native experiment
 
 [InkDroid Native](native/README.md) is a separate ARM32 experiment for compatible phones. On a Pixel 6 it runs the original PW6 Home, Library and MOBI reader with a private X11 display and touch input. Tap **Import MOBI** on the native desktop to copy a DRM-free MOBI6/7 book, then open it from **Library**. This build also includes a separate firmware PDF engine demo. This APK uses no QEMU. The instructions below describe the separate full-system build.

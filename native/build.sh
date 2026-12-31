@@ -22,11 +22,24 @@ PYTHONPATH="$out/font-tools" python3 native/prepare.py "$out/root" "$out" "$sdk/
 python3 native/book.py "$out/assets/sample.azw"
 swift tests/Book.swift "$out/assets/sample.pdf"
 javac --release 11 -cp "$jar" -d "$out/classes" native/*.java
-aapt2 link -I "$jar" --manifest native/AndroidManifest.xml -o "$out/base.apk"
+manifest=native/AndroidManifest.xml
+if [[ ${INK_READER_BUILD:-0} == 1 ]]; then
+    sed -e 's/package="dev.inkdroid.nativehost"/package="dev.inkdroid.reader"/' \
+        -e 's/android:name=".NativeHost"/android:name="dev.inkdroid.nativehost.NativeHost" android:launchMode="singleTask"/' \
+        -e 's/android:debuggable="true"/android:debuggable="false"/' \
+        -e 's/InkDroid Native/InkDroid Reader/' "$manifest" > "$out/AndroidManifest.xml"
+    manifest="$out/AndroidManifest.xml"
+fi
+aapt2 link -I "$jar" --manifest "$manifest" -o "$out/base.apk"
 cd "$out"
 d8 --min-api 29 --lib "$jar" --output . classes/dev/inkdroid/nativehost/*.class
 zip -qr -1 base.apk assets classes.dex lib
 zipalign -f -P 16 4 base.apk aligned.apk
+if [[ ${INK_READER_BUILD:-0} == 1 ]]; then
+    cd ../..
+    bash native/sign-reader.sh "$out/aligned.apk" build/InkDroidReader.apk
+    exit 0
+fi
 if [ ! -f ../debug.jks ]; then
     keytool -genkeypair -alias androiddebugkey -keyalg RSA -keystore ../debug.jks -storepass android -keypass android -validity 3650 -dname "CN=Android Debug"
 fi

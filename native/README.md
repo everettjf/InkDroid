@@ -1,17 +1,31 @@
-# InkDroid Native · Pixel 6 experiment
+# InkDroid Reader · 0.2.0
 
-This is an independent Android app, `dev.inkdroid.nativehost`. It runs ARM32 programs from a local PW6 5.20.1 image directly on an ARM32-capable Android kernel. It has no QEMU dependency, emulator backend or network permission. The original full-system app remains separate.
+The personal reader uses `dev.inkdroid.reader`. The developer app uses `dev.inkdroid.nativehost`. They have independent private libraries. It runs ARM32 programs from a local PW6 5.20.1 image directly on an ARM32-capable Android kernel. It has no QEMU dependency, emulator backend or network permission. The original full-system app remains separate.
+
+## Build the personal APK on Apple Silicon
+
+Install Python 3.10+ with pip, Git, Swift with AppKit, e2fsprogs, Android Studio JBR, Android SDK platform 35, Build Tools 36.0.0 and NDK 29.0.14206865. The download option also requires KindleTool on PATH. Run from the checkout root.
+
+```sh
+bash native/reader.sh --download
+# Alternatively use an existing trusted PW6 5.20.1 image
+# bash native/reader.sh /path/to/rootfs.img
+shasum -a 256 -c build/InkDroidReader.apk.sha256
+adb -s "$ANDROID_SERIAL" install -r build/InkDroidReader.apk
+```
+
+The script pins the root filesystem digest, extracts it without mounting it and signs a non-debuggable APK. Keep the APK private. Back up `work/reader-signing/` securely for upgrades, or set `INK_SIGNING_DIR` to a durable private directory before the first build. Always reuse the same signing identity. The keystore and its password must stay out of version control. No firmware import or ADB commands are needed on the phone after installation.
 
 ## Read a local book
 
-1. Open InkDroid Native and tap **Kindle desktop · experimental**. Wait for the Home and Library tabs.
+1. Open InkDroid Reader. In the separate developer app, tap **Kindle desktop · experimental**. Wait for the Home and Library tabs.
 2. Tap **Import MOBI** and choose a trusted, DRM-free MOBI6/7 file (including legacy MOBI inside .azw) up to 128 MiB. Android grants access to that document only. The app copies it into private storage. The original stays in place.
 3. In **Library**, dismiss the optional sign-in prompt with **Cancel**, then tap the book. The sample **InkDroid Field Notes** is also indexed.
 4. Dismiss any first-use tips. Tap the right edge to advance, left edge to go back, or top for the Kindle toolbar. **Close book** returns to the desktop. **Exit** leaves the desktop.
 
-The offline catalog persists across restarts and deduplicates identical file bytes. Clearing app data or uninstalling removes imported copies. The reader currently opens at the beginning. The importer does not support EPUB, PDF, KFX, AZW3/KF8 or encrypted files. The initial PDF demo uses the firmware library with separate Android controls.
+The offline catalog persists across restarts and deduplicates identical file bytes. Clearing app data or uninstalling removes imported copies. Each valid KPP updatePosition event saves the visible MOBI offset by book using a synced temporary file and atomic rename. Reopening passes the saved offset as openToPosition. Library percentages are estimates refreshed at startup. An import restarts the offline session to refresh the catalog. The importer does not support EPUB, PDF, KFX, AZW3/KF8 or encrypted files. The initial PDF demo uses the firmware library with separate Android controls.
 
-## Reproduce on Apple Silicon
+## Developer APK on Apple Silicon
 
 Use the tools listed in the [main README](../README.md) and a trusted, locally extracted PW6 5.20.1 filesystem. These steps assume a 4 KiB page size and Android support for armeabi-v7a. Android 17 may show a deprecated ABI notice. A 64-bit-only phone cannot run this build.
 
@@ -45,7 +59,16 @@ The offline host reports unavailable registration immediately, bounds IPC connec
 
 On Android 17, launching with `--ez desktop true` took 7.14 seconds with the resource and font caches cleared. Two force-stopped launches with caches retained took 1.80 and 1.66 seconds. These are individual observations. The measurement starts at activity construction and ends after detecting dark and light pixels in the Home navigation strip, before Android presents its first frame. The initial PDF demo and installation are excluded.
 
-## Pixel 6 checks
+## Reading position regression checks
+
+```sh
+dir=$(mktemp -d)
+cc -Wall -pthread tests/ProgressTest.c -o "$dir/check" && (cd "$dir" && ./check)
+```
+
+On the device, turn the sample to chapter 3, close and reopen it, then import another MOBI and turn to chapter 5. Force-stop while reading. Open both books from Library and verify they resume independently. Turn back one page, repeat, and check that the newer position wins.
+
+## Pixel 6 developer checks
 
 Tap **Run system checks** and allow about 15 seconds. Use Back to return. Check the logs after the probes finish.
 

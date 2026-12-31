@@ -123,6 +123,32 @@ final class Library {
             return title;
         } finally { temp.delete(); }
     }
+    // The Kindle catalog is a presentation cache. Never restore from its
+    // rounded percentage. KPP emits MOBI byte positions, independent of font size.
+    void refreshProgress() {
+        File[] positions=dir.listFiles((base,name)->name.matches("(InkDroid|[a-f0-9]{32})[.]azw[.]pos"));
+        if(positions==null || positions.length==0)return;
+        try(SQLiteDatabase db=open()){
+            db.beginTransaction();
+            try{
+                for(File progress:positions){
+                    String file=progress.getName().replace(".pos","");
+                    try(RandomAccessFile book=new RandomAccessFile(new File(books,file),"r")){
+                        if(progress.length()>10)continue;
+                        long pos=Long.parseLong(new String(Files.readAllBytes(progress.toPath()),StandardCharsets.US_ASCII));
+                        book.seek(78);
+                        book.seek(Integer.toUnsignedLong(book.readInt())+4);
+                        long length=Integer.toUnsignedLong(book.readInt());
+                        if(pos<1 || pos>length)continue;
+                        db.execSQL("UPDATE Entries SET p_percentFinished=?,p_lastAccessedPosition=? WHERE p_location=?",
+                            new Object[]{Math.min(100,Math.round(100.0*pos/length)),Long.toString(pos),"/mnt/us/documents/"+file});
+                    } catch(IOException|NumberFormatException ignored){ /* Keep the remaining books usable. */ }
+                }
+                db.setTransactionSuccessful();
+            }finally{db.endTransaction();}
+        }
+    }
+
     void sample() throws Exception {
         prepare();
         File sample=new File(books,"InkDroid.azw");

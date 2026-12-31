@@ -15,6 +15,13 @@ import java.util.*;
 import java.util.concurrent.TimeUnit;
 
 public final class NativeHost extends Activity {
+    private boolean personal,returnToLibrary;
+    @Override protected void onSaveInstanceState(Bundle state){
+        super.onSaveInstanceState(state);
+        state.putBoolean("library",returnToLibrary);
+    }
+    private boolean desktopMode(){return personal || getIntent().getBooleanExtra("desktop",false);}
+    private boolean testInput(){return !personal && getIntent().getBooleanExtra("testInput",false);}
     File root;
     private final long started=android.os.SystemClock.elapsedRealtime();
     private long elapsed(){return android.os.SystemClock.elapsedRealtime()-started;}
@@ -30,14 +37,14 @@ public final class NativeHost extends Activity {
         worker.execute(()->{
             try{
                 String title=new Library(this).add(data.getData());
-                runOnUiThread(()->Toast.makeText(this,"In Library • "+title,Toast.LENGTH_LONG).show());
-                if(!done){
-                    launch("closeImport","usr/bin/lipc-set-prop","com.lab126.kppReader",
-                            "closeDocument","").waitFor(2,TimeUnit.SECONDS);
-                    route("KPP_HOME");
-                    Thread.sleep(650);
-                    route("KPP_LIBRARY");
-                }
+                // KPP caches the catalog when the user first visits Library.
+                // Recreate our offline session so it sees the committed row.
+                runOnUiThread(()->{
+                    if(done || isFinishing())return;
+                    Toast.makeText(this,"In Library • "+title,Toast.LENGTH_LONG).show();
+                    returnToLibrary=true;
+                    recreate();
+                });
             }catch(Exception e){
                 runOnUiThread(()->Toast.makeText(this,"Import failed • "+e.getMessage(),Toast.LENGTH_LONG).show());
             }
@@ -170,13 +177,14 @@ public final class NativeHost extends Activity {
     }
 
     @Override public void onBackPressed() {
-        if(getIntent().getBooleanExtra("desktop",false))finish();
+        if(desktopMode())finish();
         else if(console.isAttachedToWindow()) setContentView(reader);
         else super.onBackPressed();
     }
 
     public void onCreate(Bundle b) {
         super.onCreate(b);
+        returnToLibrary=b!=null && b.getBoolean("library");
         root = getFilesDir();
         path = root+"/app/lib:"+root+"/app/lib/KPPReactNative:"+root+"/lib:"+root+"/usr/lib:"+root+"/usr/java/lib:"+root+"/usr/java/lib/server";
         ScrollView v = console = new ScrollView(this);
@@ -186,16 +194,23 @@ public final class NativeHost extends Activity {
         text.setTextColor(0xff183c33);
         v.setBackgroundColor(0xfff5f4ef);
         v.addView(text);
-        layout();
+        personal=getPackageName().equals("dev.inkdroid.reader");
+        if(personal){
+            text.setGravity(Gravity.CENTER);
+            text.setTextSize(21);
+            text.setTypeface(Typeface.SERIF);
+            text.setText("InkDroid Reader");
+            v.setFillViewport(true);
+            setContentView(console);
+        }else layout();
         worker.execute(() -> {
             try {
                 PrintWriter w = new PrintWriter(new File(root,"report.txt"));
                 log = w;
                 report("InkDroid Native  /  PW6 5.20.1\nAndroid "+android.os.Build.VERSION.RELEASE+" • "+Os.uname().machine+" • "+(android.os.Process.is64Bit()?"64":"32")+" bit process");
-                boolean desktop=getIntent().getBooleanExtra("desktop",false);
-                if(desktop)runOnUiThread(()->setContentView(console));
+                if(!personal && desktopMode())runOnUiThread(()->setContentView(console));
                 prepare();
-                if(getIntent().getBooleanExtra("desktop",false)) {
+                if(desktopMode()) {
                     desktop();
                 } else openSample();
             } catch (Exception e) { runOnUiThread(() -> {if(!done){setContentView(console);text.append(e.toString());}}); }
@@ -205,7 +220,11 @@ public final class NativeHost extends Activity {
     void report(String s) {
         log.println(s);
         log.flush();
-        runOnUiThread(() -> text.append(s+"\n"));
+        if(personal){
+            String status=s.startsWith("Preparing")?"Preparing your library…":
+                    s.startsWith("Starting")?s:"Opening Kindle…";
+            runOnUiThread(()->text.setText("InkDroid Reader\n\n"+status));
+        }else runOnUiThread(() -> text.append(s+"\n"));
     }
 
     void installFramework() throws Exception {
@@ -387,7 +406,9 @@ public final class NativeHost extends Activity {
         try(InputStream in=getAssets().open("sample.azw")){
             Files.copy(in,new File(root,"mnt/us/documents/InkDroid.azw").toPath(),StandardCopyOption.REPLACE_EXISTING);
         }
-        new Library(this).sample();
+        Library library=new Library(this);
+        library.sample();
+        library.refreshProgress();
         report("Resources ready • "+elapsed()+" ms");
         Files.deleteIfExists(new File(root,"tmp/.X11-unix/X9").toPath());
         for(String db:new String[]{"var/local/appreg.db","var/local/root/sysreg.db"}) {
@@ -429,12 +450,12 @@ public final class NativeHost extends Activity {
         launch("default","usr/bin/register","app/registry/kpp_home_default_app.install").waitFor(2,TimeUnit.SECONDS);
         launch("appmgr","usr/bin/appmgrd");
 
-        if(getIntent().getBooleanExtra("testInput",false))launch("xev","usr/bin/xev","-geometry","600x600+220+400");
+        if(testInput())launch("xev","usr/bin/xev","-geometry","600x600+220+400");
         Process home=launch("home","app/bin/KPPMainApp");
         launch("pdf","usr/bin/pdfreader");
         report("Kindle process started • "+elapsed()+" ms");
 
-        if(!getIntent().getBooleanExtra("testInput",false)){
+        if(!testInput()){
             long deadline=elapsed()+60000;
             long nextReport=elapsed()+2000;
             boolean routed=false;
@@ -444,7 +465,7 @@ public final class NativeHost extends Activity {
                     report("Loading Home • "+elapsed()+" ms");
                     Thread.sleep(400);
                     if(done)return;
-                    route("KPP_HOME");
+                    route(returnToLibrary?"KPP_LIBRARY":"KPP_HOME");
                     routed=true;
                 }
                 if(routed && homeDrawn())break;
@@ -483,7 +504,15 @@ public final class NativeHost extends Activity {
                 leave.setOnClickListener(v->finish());
                 controls.addView(leave);
                 display.addView(controls);
+                returnToLibrary=false;
                 setContentView(display);
+                if(personal && !getPreferences(0).getBoolean("welcome",false)){
+                    new android.app.AlertDialog.Builder(this)
+                        .setTitle("Your offline library")
+                        .setMessage("Tap Library to open the sample, or Import MOBI to add a DRM-free MOBI6/7 book. If Kindle asks you to sign in, tap Cancel. Your place is saved on this device as you read.")
+                        .setPositiveButton("Got it",(dialog,which)->getPreferences(0).edit().putBoolean("welcome",true).apply())
+                        .show();
+                }
                 new Thread(panel,"X11 display").start();
             });
         }
