@@ -1,8 +1,12 @@
 # InkDroid
 
-InkDroid runs a Kindle Paperwhite 6 reader locally on an arm64 Android device. It needs no root access or network connection while reading. A Mac prepares the initial reader image.
+InkDroid runs Kindle Paperwhite 6 software locally on Android. The native reader requires 32-bit ARM app support and 4 KiB pages. It uses neither root nor QEMU.
 
-**Developer preview** · PW6 production firmware 5.20.1 · One reader instance and one optional PDF. The debug APK is built locally. The repository does not include proprietary firmware, books, or a ready-made disk.
+## InkDroid Reader 0.3.0-rc1
+
+[手机安装和构建说明](native/MOBILE.md) · Android 10+ · Tested target: Pixel 6
+
+Install the mobile APK and open it on Wi-Fi with 2.2 GiB free. Setup automatically downloads the pinned PW6 5.20.1 update from Amazon (393 MiB), verifies SHA-256, and prepares the reader on the phone. Interrupted downloads can resume. Reading works offline. The mobile APK excludes Amazon firmware and uses a separate library from the earlier personal build.
 
 ## InkDroid Reader 0.2.0
 

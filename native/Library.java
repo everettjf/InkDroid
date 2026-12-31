@@ -30,7 +30,7 @@ final class Library {
             File dest=new File(dir,name);
             if(dest.exists())continue;
             File tmp=File.createTempFile("empty",".db",dir);
-            try(InputStream in=app.getAssets().open(name)) {
+            try(InputStream in=Setup.PACKAGE.equals(app.getPackageName())?new FileInputStream(new File(app.getFilesDir(),name)):app.getAssets().open(name)) {
                 Files.copy(in,tmp.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
                 Files.move(tmp.toPath(),dest.toPath());
             } finally { tmp.delete(); }

@@ -15,7 +15,7 @@ import java.util.*;
 import java.util.concurrent.TimeUnit;
 
 public final class NativeHost extends Activity {
-    private boolean personal,returnToLibrary;
+    private boolean mobile,personal,returnToLibrary;
     @Override protected void onSaveInstanceState(Bundle state){
         super.onSaveInstanceState(state);
         state.putBoolean("library",returnToLibrary);
@@ -33,6 +33,11 @@ public final class NativeHost extends Activity {
     }
     @Override protected void onActivityResult(int request,int result,android.content.Intent data){
         super.onActivityResult(request,result,data);
+        if(request==43){
+            if(result==RESULT_OK && data!=null && data.getData()!=null)startReader(data.getData());
+            else setupError("Select a file or resume the download.");
+            return;
+        }
         if(request!=42 || result!=RESULT_OK || data==null || data.getData()==null)return;
         worker.execute(()->{
             try{
@@ -194,7 +199,8 @@ public final class NativeHost extends Activity {
         text.setTextColor(0xff183c33);
         v.setBackgroundColor(0xfff5f4ef);
         v.addView(text);
-        personal=getPackageName().equals("dev.inkdroid.reader");
+        mobile=Setup.PACKAGE.equals(getPackageName());
+        personal=mobile || getPackageName().equals("dev.inkdroid.reader");
         if(personal){
             text.setGravity(Gravity.CENTER);
             text.setTextSize(21);
@@ -203,15 +209,47 @@ public final class NativeHost extends Activity {
             v.setFillViewport(true);
             setContentView(console);
         }else layout();
+        startReader(null);
+    }
+
+    private void setupError(String message){
+        if(done || isFinishing())return;
+        console.setKeepScreenOn(false);
+        text.setText("InkDroid Reader");
+        new android.app.AlertDialog.Builder(this)
+            .setTitle("Kindle setup paused")
+            .setMessage(message+"\n\nUse Amazon's Paperwhite 12th generation 5.20.1 .bin file.")
+            .setPositiveButton("Retry",(d,w)->startReader(null))
+            .setNeutralButton("Choose file",(d,w)->startActivityForResult(
+                new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT)
+                    .addCategory(android.content.Intent.CATEGORY_OPENABLE).setType("*/*"),43))
+            .setNegativeButton("Exit",(d,w)->finish()).setOnCancelListener(d->finish()).show();
+    }
+
+    private void startReader(android.net.Uri local){
+        if(mobile && !Setup.ready(root))console.setKeepScreenOn(true);
         worker.execute(() -> {
             try {
+                if(mobile && !Setup.ready(root)){
+                    try {
+                        Setup.install(getApplicationContext(),local,message->{
+                            if(done)throw new InterruptedIOException("Setup stopped");
+                            runOnUiThread(()->text.setText("InkDroid Reader\n\n"+message+"\n\nKeep this screen open"));
+                        });
+                    } catch(Exception e){
+                        runOnUiThread(()->setupError(e.toString()));
+                        return;
+                    }
+                    runOnUiThread(()->console.setKeepScreenOn(false));
+                }
                 PrintWriter w = new PrintWriter(new File(root,"report.txt"));
+                if(log!=null)log.close();
                 log = w;
                 report("InkDroid Native  /  PW6 5.20.1\nAndroid "+android.os.Build.VERSION.RELEASE+" • "+Os.uname().machine+" • "+(android.os.Process.is64Bit()?"64":"32")+" bit process");
                 if(!personal && desktopMode())runOnUiThread(()->setContentView(console));
                 prepare();
                 if(desktopMode()) {
-                    desktop();
+                    if(mobile)bootReader(); else desktop();
                 } else openSample();
             } catch (Exception e) { runOnUiThread(() -> {if(!done){setContentView(console);text.append(e.toString());}}); }
         });
@@ -280,10 +318,13 @@ public final class NativeHost extends Activity {
                 File target = new File(root,pair[0]);
                 target.getParentFile().mkdirs();
                 Files.deleteIfExists(target.toPath());
-                Os.symlink(getApplicationInfo().nativeLibraryDir+"/"+pair[1],target.toString());
+                File bundled=new File(getApplicationInfo().nativeLibraryDir,pair[1]);
+                File binary=mobile && !bundled.isFile()?new File(root,"runtime/"+pair[1]):bundled;
+                if(!binary.isFile())throw new IOException("Missing "+pair[1]);
+                Os.symlink(binary.toString(),target.toString());
             }
         }
-        for (String name : new String[]{"usr/java/lib/modules","usr/java/lib/jvm.cfg","usr/java/release"}) {
+        if(!mobile)for (String name : new String[]{"usr/java/lib/modules","usr/java/lib/jvm.cfg","usr/java/release"}) {
             try (InputStream in=getAssets().open(name)) {
                 Files.copy(in,new File(root,name).toPath(),StandardCopyOption.REPLACE_EXISTING);
             }
@@ -301,6 +342,7 @@ public final class NativeHost extends Activity {
         ProcessBuilder b = new ProcessBuilder(argv).directory(root).redirectErrorStream(true);
         Map<String,String> env=b.environment();
         env.clear();
+        if(mobile)env.put("INK_OFFLINE","1");
         if(args[0].endsWith("/librender.so")) env.put("INK_READER","1");
         env.put("HOME",root.toString());
         env.put("TMPDIR",root.toString());
@@ -389,6 +431,34 @@ public final class NativeHost extends Activity {
         }
     }
 
+    private void bootReader() throws Exception {
+        for(int attempt=0;attempt<2&&!done;attempt++){
+            try {
+                desktop();
+                return;
+            } catch(IOException failure){
+                for(Process child:session)if(child.isAlive())child.destroyForcibly();
+                for(Process child:session)child.waitFor(500,TimeUnit.MILLISECONDS);
+                session.clear();
+                if(done)return;
+                if(attempt==1){
+                    runOnUiThread(()->{
+                        if(done||isFinishing())return;
+                        new android.app.AlertDialog.Builder(this)
+                            .setTitle("Kindle Home could not start")
+                            .setMessage(failure.getMessage()+"\nYour books are still on this device.")
+                            .setPositiveButton("Retry",(dialog,which)->recreate())
+                            .setNegativeButton("Exit",(dialog,which)->finish())
+                            .setOnCancelListener(dialog->finish()).show();
+                    });
+                    return;
+                }
+                report("Starting Kindle Home again…");
+                Thread.sleep(500);
+            }
+        }
+    }
+
     void desktop() throws Exception {
         report("Preparing Kindle Library…");
         installFramework();
@@ -456,7 +526,9 @@ public final class NativeHost extends Activity {
         report("Kindle process started • "+elapsed()+" ms");
 
         if(!testInput()){
-            long deadline=elapsed()+60000;
+            long homeStart=elapsed();
+            long deadline=homeStart+(mobile?15000:60000);
+            long nextRoute=Long.MAX_VALUE;
             long nextReport=elapsed()+2000;
             boolean routed=false;
             while(!done && home.isAlive() && x.isAlive()){
@@ -467,11 +539,16 @@ public final class NativeHost extends Activity {
                     if(done)return;
                     route(returnToLibrary?"KPP_LIBRARY":"KPP_HOME");
                     routed=true;
+                    nextRoute=elapsed()+3000;
                 }
                 if(routed && homeDrawn())break;
+                if(mobile && elapsed()>=nextRoute){
+                    route(returnToLibrary?"KPP_LIBRARY":"KPP_HOME");
+                    nextRoute=elapsed()+4000;
+                }
                 if(elapsed()>deadline)throw new IOException("Home did not draw. See home.log");
                 if(elapsed()>=nextReport){
-                    report("Starting Kindle Home… "+elapsed()/1000+" s elapsed");
+                    report("Starting Kindle Home… "+(elapsed()-homeStart)/1000+" s elapsed");
                     nextReport=elapsed()+3000;
                 }
                 Thread.sleep(100);
