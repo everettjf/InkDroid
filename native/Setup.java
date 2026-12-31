@@ -51,7 +51,7 @@ final class Setup {
         else {
             File candidate=new File(root,"local.tmp");
             try {
-                status.show("Reading local firmware…");
+                status.show("Reading local firmware…","正在读取本地固件…","");
                 try(InputStream in=app.getContentResolver().openInputStream(local);
                     OutputStream out=new FileOutputStream(candidate)){
                     if(in==null)throw new IOException("Cannot open file");
@@ -71,7 +71,7 @@ final class Setup {
             try {f.verify(ota);} catch(IOException error){ota.delete();throw error;}
         }
         try(InputStream recipe=app.getAssets().open("recipe")){f.extract(ota,recipe);}
-        status.show("Creating your library…");
+        status.show("Creating your library…","正在创建图书馆…","");
         database(root,"cc");
         database(root,"dcm");
         for(String marker:new String[]{"runtime.ready","resources.ready"})new File(root,marker).delete();

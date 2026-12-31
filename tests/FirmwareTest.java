@@ -8,14 +8,14 @@ public class FirmwareTest {
     public static void main(String[] args)throws Exception {
         File root=Files.createTempDirectory(new File(args[1]).toPath(),"pw6-").toFile();
         File ota=new File(root,"test.bin");
-        Firmware f=new Firmware(root,m->{});
+        Firmware f=new Firmware(root,(en,zh,detail)->{});
         Files.write(ota.toPath(),new byte[]{1});
         try {f.verify(ota);throw new AssertionError("Corrupt OTA accepted");}
         catch(IOException expected){if(!expected.getMessage().contains("SHA-256"))throw expected;}
         Files.delete(ota.toPath());
         if(args.length==3)ota=new File(args[2]);
         else {
-            Firmware interrupted=new Firmware(root,m->{
+            Firmware interrupted=new Firmware(root,(en,zh,detail)->{
                 if(otaFile(root).length()>4194304)throw new InterruptedIOException("stop");
             });
             try {interrupted.download(ota);throw new AssertionError("Expected interruption");}

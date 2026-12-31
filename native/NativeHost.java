@@ -15,6 +15,56 @@ import java.util.*;
 import java.util.concurrent.TimeUnit;
 
 public final class NativeHost extends Activity {
+    private boolean chinese;
+    private String tr(String english,String simplified){return chinese?simplified:english;}
+
+    private String setupFailure(Exception error){
+        String reason=String.valueOf(error.getMessage());
+        if(!chinese)return reason.equals("null")?"Setup failed. Try again.":reason;
+        switch(reason){
+            case "Free up at least 2.2 GiB and try again":return "请至少预留 2.2 GiB 存储空间后重试。";
+            case "Requires ARM32 and 4 KiB memory pages":return "本机需要支持 32 位 ARM 应用和 4 KiB 内存页。";
+            case "Cannot open file":return "无法打开文件，请重新选择。";
+            case "Choose PW6 5.20.1":
+            case "Firmware SHA-256 mismatch":
+            case "Unexpected firmware size":return "固件校验失败，请选择第 12 代 Paperwhite 的 5.20.1 原始固件。";
+            case "Incomplete download":return "下载中断，请继续下载。";
+            default:
+                if(error instanceof java.net.SocketException || error instanceof java.net.UnknownHostException ||
+                        error instanceof java.net.SocketTimeoutException || reason.startsWith("Amazon HTTP"))
+                    return "无法连接亚马逊，请检查网络或选择本地固件。";
+                return "初始化失败，请检查文件和存储空间后重试。";
+        }
+    }
+
+    private String bookFailure(Exception error){
+        if(!chinese)return "Import failed • "+error.getMessage();
+        switch(String.valueOf(error.getMessage())){
+            case "Encrypted books are unsupported":return "暂不支持加密图书。";
+            case "Maximum book size is 128 MiB":return "单本图书不能超过 128 MiB。";
+            case "Unable to read document":return "无法读取图书，请重新选择。";
+            default:return "导入失败，请选择未加密的 MOBI6/7 图书（.mobi 或 .azw）。";
+        }
+    }
+
+    private Button languageButton(){
+        Button b=button(chinese?"中文":"EN");
+        b.setContentDescription(tr("Language","语言"));
+        b.setOnClickListener(v->{
+            String[] choices={tr("System default","跟随系统"),"English","简体中文"};
+            int selected=getPreferences(0).getInt("language",0);
+            new android.app.AlertDialog.Builder(this)
+                .setTitle(tr("Language","语言"))
+                .setSingleChoiceItems(choices,selected,(d,i)->{
+                    d.dismiss();
+                    if(i==selected)return;
+                    getPreferences(0).edit().putInt("language",i).apply();
+                    recreate();
+                }).show();
+        });
+        return b;
+    }
+
     private boolean mobile,personal,returnToLibrary;
     @Override protected void onSaveInstanceState(Bundle state){
         super.onSaveInstanceState(state);
@@ -46,12 +96,12 @@ public final class NativeHost extends Activity {
                 // Recreate our offline session so it sees the committed row.
                 runOnUiThread(()->{
                     if(done || isFinishing())return;
-                    Toast.makeText(this,"In Library • "+title,Toast.LENGTH_LONG).show();
+                    Toast.makeText(this,tr("In Library • ","已加入图书馆 · ")+title,Toast.LENGTH_LONG).show();
                     returnToLibrary=true;
                     recreate();
                 });
             }catch(Exception e){
-                runOnUiThread(()->Toast.makeText(this,"Import failed • "+e.getMessage(),Toast.LENGTH_LONG).show());
+                runOnUiThread(()->Toast.makeText(this,bookFailure(e),Toast.LENGTH_LONG).show());
             }
         });
     }
@@ -200,12 +250,15 @@ public final class NativeHost extends Activity {
         v.setBackgroundColor(0xfff5f4ef);
         v.addView(text);
         mobile=Setup.PACKAGE.equals(getPackageName());
+        int pref=getPreferences(0).getInt("language",0);
+        chinese=mobile && (pref==2 || (pref==0 &&
+            "zh".equals(getResources().getConfiguration().getLocales().get(0).getLanguage())));
         personal=mobile || getPackageName().equals("dev.inkdroid.reader");
         if(personal){
             text.setGravity(Gravity.CENTER);
             text.setTextSize(21);
             text.setTypeface(Typeface.SERIF);
-            text.setText("InkDroid Reader");
+            text.setText(tr("InkDroid Reader","InkDroid 阅读器"));
             v.setFillViewport(true);
             setContentView(console);
         }else layout();
@@ -226,7 +279,7 @@ public final class NativeHost extends Activity {
         body.setPadding(20*dp,24*dp,20*dp,24*dp);
         page.addView(body);
         TextView title=new TextView(this);
-        title.setText("InkDroid Reader");
+        title.setText(tr("InkDroid Reader","InkDroid 阅读器"));
         title.setTextSize(30);
         title.setGravity(Gravity.CENTER);
         title.setTypeface(Typeface.SERIF);
@@ -237,7 +290,7 @@ public final class NativeHost extends Activity {
         info.setGravity(Gravity.CENTER);
         info.setTextColor(0xff40584f);
         info.setPadding(0,8*dp,0,10*dp);
-        info.setText("Kindle Paperwhite · 12th generation\nFirmware 5.20.1 · 2.2 GiB free space required");
+        info.setText(tr("Kindle Paperwhite · 12th generation\nFirmware 5.20.1 · 2.2 GiB free space required","Kindle Paperwhite 第 12 代\n固件 5.20.1 · 需预留 2.2 GiB 空间"));
         body.addView(info);
         if(error!=null){
             TextView warning=new TextView(this);
@@ -247,9 +300,9 @@ public final class NativeHost extends Activity {
             body.addView(warning);
         }
         long saved=new File(root,"firmware.part").length();
-        Button download=button(saved==Firmware.SIZE?"Verify and install download":
-                saved>0?"Resume download · "+(saved>>20)+" MiB saved":"Download from Amazon · 393 MiB");
-        Button local=button("Choose a local .bin file");
+        Button download=button(saved==Firmware.SIZE?tr("Verify and install download","校验并安装已下载的固件"):
+                saved>0?tr("Resume download · "+(saved>>20)+" MiB saved","继续下载 · 已保存 "+(saved>>20)+" MiB"):tr("Download from Amazon · 393 MiB","从亚马逊下载 · 393 MiB"));
+        Button local=button(tr("Choose a local .bin file","选择本地 .bin 文件"));
         for(Button option:new Button[]{download,local}){
             android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();
             bg.setCornerRadius(4*dp);
@@ -266,6 +319,7 @@ public final class NativeHost extends Activity {
         local.setOnClickListener(v->startActivityForResult(
             new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT)
                 .addCategory(android.content.Intent.CATEGORY_OPENABLE).setType("*/*"),43));
+        body.addView(languageButton());
         setContentView(page);
     }
 
@@ -278,12 +332,14 @@ public final class NativeHost extends Activity {
             try {
                 if(mobile && !Setup.ready(root)){
                     try {
-                        Setup.install(getApplicationContext(),local,message->{
+                        Setup.install(getApplicationContext(),local,(english,simplified,detail)->{
                             if(done)throw new InterruptedIOException("Setup stopped");
-                            runOnUiThread(()->text.setText("InkDroid Reader\n\n"+message+"\n\nKeep this screen open"));
+                            String message=tr(english,simplified)+detail;
+                            runOnUiThread(()->text.setText(tr("InkDroid Reader","InkDroid 阅读器")+"\n\n"+message+
+                                    tr("\n\nKeep this screen open","\n\n请保持此页面打开")));
                         });
                     } catch(Exception e){
-                        runOnUiThread(()->chooseFirmware(e.getMessage()==null?"Setup failed. Try again.":e.getMessage()));
+                        runOnUiThread(()->chooseFirmware(setupFailure(e)));
                         return;
                     }
                     runOnUiThread(()->console.setKeepScreenOn(false));
@@ -297,7 +353,7 @@ public final class NativeHost extends Activity {
                 if(desktopMode()) {
                     if(mobile)bootReader(); else desktop();
                 } else openSample();
-            } catch (Exception e) { runOnUiThread(() -> {if(!done){setContentView(console);text.append(e.toString());}}); }
+            } catch (Exception e) { runOnUiThread(() -> {if(!done){setContentView(console);text.append(tr(e.toString(),"\n启动失败，请重新打开应用。"));}}); }
         });
     }
 
@@ -305,9 +361,12 @@ public final class NativeHost extends Activity {
         log.println(s);
         log.flush();
         if(personal){
-            String status=s.startsWith("Preparing")?"Preparing your library…":
-                    s.startsWith("Starting")?s:"Opening Kindle…";
-            runOnUiThread(()->text.setText("InkDroid Reader\n\n"+status));
+            String status=tr("Opening Kindle…","正在打开 Kindle…");
+            if(s.startsWith("Preparing"))status=tr("Preparing your library…","正在准备图书馆…");
+            if(s.startsWith("Starting"))status=tr(s,s.contains("again")?"正在重启 Kindle 主页…":
+                    s.replace("Starting Kindle Home…","正在启动 Kindle 主页…").replace(" s elapsed"," 秒"));
+            String label=tr("InkDroid Reader","InkDroid 阅读器")+"\n\n"+status;
+            runOnUiThread(()->text.setText(label));
         }else runOnUiThread(() -> text.append(s+"\n"));
     }
 
@@ -448,8 +507,9 @@ public final class NativeHost extends Activity {
         env.put("DISPLAY",":9");
         env.put("INK_AVAILABLE_KIB",Long.toString(Math.min(Integer.MAX_VALUE,root.getUsableSpace()/1024)));
         env.put("XDG_RUNTIME_DIR",root+"/run");
-        env.put("LANG","en_US.utf8");
-        env.put("LANGUAGE","en");
+        env.put("LANG",chinese?"zh_CN.utf8":"en_US.utf8");
+        if(chinese)env.put("LC_ALL","zh_CN.utf8");
+        env.put("LANGUAGE",chinese?"zh_CN:zh":"en");
         env.put("LOCPATH",root+"/usr/lib/locale");
         env.put("PANGO_RC_FILE",root+"/pangorc");
         env.put("FONTCONFIG_FILE",root+"/fonts.conf");
@@ -491,10 +551,10 @@ public final class NativeHost extends Activity {
                     runOnUiThread(()->{
                         if(done||isFinishing())return;
                         new android.app.AlertDialog.Builder(this)
-                            .setTitle("Kindle Home could not start")
-                            .setMessage(failure.getMessage()+"\nYour books are still on this device.")
-                            .setPositiveButton("Retry",(dialog,which)->recreate())
-                            .setNegativeButton("Exit",(dialog,which)->finish())
+                            .setTitle(tr("Kindle Home could not start","无法启动 Kindle 主页"))
+                            .setMessage(tr(failure.getMessage()+"\nYour books are still on this device.","图书仍保存在设备上，请重试。"))
+                            .setPositiveButton(tr("Retry","重试"),(dialog,which)->recreate())
+                            .setNegativeButton(tr("Exit","退出"),(dialog,which)->finish())
                             .setOnCancelListener(dialog->finish()).show();
                     });
                     return;
@@ -510,6 +570,15 @@ public final class NativeHost extends Activity {
         installFramework();
         for(String dir:new String[]{"tmp/.X11-unix","var/run","proc","var/lock","var/tmp","var/local/java/prefs/com.amazon.ebook.framework","var/local/ccat_forward","var/local/root","var/local/kpp","var/local/system","mnt/us/documents","mnt/us/documents/InkDroid.sdr","run","etc","tmp/root"})
             new File(root,dir).mkdirs();
+        if(mobile){
+            // 0.1.0 retained both message catalogs but only the English UTF-8
+            // locale data. Keep existing libraries usable without another OTA.
+            File zh=new File(root,"usr/lib/locale/zh_CN.utf8");
+            if(chinese&&!zh.exists())Os.symlink("en_US.utf8",zh.toString());
+            String locale=chinese?"zh_CN.UTF-8":"en_US.UTF-8";
+            Files.write(new File(root,"var/local/system/locale").toPath(),
+                ("LANG="+locale+"\nLC_ALL="+locale+"\n").getBytes());
+        }
         Files.write(new File(root,"fonts.conf").toPath(),("<fontconfig><dir>"+root+"/usr/java/lib/fonts</dir><cachedir>"+root+"/tmp</cachedir></fontconfig>").getBytes());
         java.nio.file.Path modules=new File(root,"etc/pango/pango.modules").toPath();
         String pango=new String(Files.readAllBytes(modules));
@@ -617,23 +686,33 @@ public final class NativeHost extends Activity {
                 display.addView(panel,new LinearLayout.LayoutParams(-1,0,1));
                 LinearLayout controls=new LinearLayout(this);
                 controls.setGravity(Gravity.CENTER);
-                Button add=button("Import MOBI");
+                Button add=button(tr("Import MOBI","导入 MOBI"));
                 add.setOnClickListener(v->pickBook());
                 controls.addView(add);
-                Button close=button("Close book");
+                Button close=button(tr("Close book","关闭图书"));
                 close.setOnClickListener(v->sendReader("closeDocument",""));
                 controls.addView(close);
-                Button leave=button("Exit");
+                Button leave=button(tr("Exit","退出"));
                 leave.setOnClickListener(v->finish());
                 controls.addView(leave);
+                if(mobile){
+                    controls.addView(languageButton());
+                    float[] weights={1.4f,1.3f,.65f,.65f};
+                    for(int i=0;i<controls.getChildCount();i++){
+                        Button item=(Button)controls.getChildAt(i);
+                        item.setMinWidth(0);
+                        item.setPadding(0,0,0,0);
+                        item.setLayoutParams(new LinearLayout.LayoutParams(0,-2,weights[i]));
+                    }
+                }
                 display.addView(controls);
                 returnToLibrary=false;
                 setContentView(display);
                 if(personal && !getPreferences(0).getBoolean("welcome",false)){
                     new android.app.AlertDialog.Builder(this)
-                        .setTitle("Your offline library")
-                        .setMessage("Tap Library to open the sample, or Import MOBI to add a DRM-free MOBI6/7 book. If Kindle asks you to sign in, tap Cancel. Your place is saved on this device as you read.")
-                        .setPositiveButton("Got it",(dialog,which)->getPreferences(0).edit().putBoolean("welcome",true).apply())
+                        .setTitle(tr("Your offline library","离线书库"))
+                        .setMessage(tr("Tap Library to open the sample, or Import MOBI to add a DRM-free MOBI6/7 book. If Kindle asks you to sign in, tap Cancel. Your place is saved on this device as you read.","点图书馆打开示例书，或点导入 MOBI 添加未加密的 MOBI6/7 图书。如遇登录提示，请点取消。阅读进度会自动保存在本机。"))
+                        .setPositiveButton(tr("Got it","知道了"),(dialog,which)->getPreferences(0).edit().putBoolean("welcome",true).apply())
                         .show();
                 }
                 new Thread(panel,"X11 display").start();
@@ -650,7 +729,7 @@ public final class NativeHost extends Activity {
                     throw new IOException("Reader unavailable");
                 }
             } catch(Exception e) {
-                runOnUiThread(()->Toast.makeText(this,e.getMessage(),Toast.LENGTH_SHORT).show());
+                runOnUiThread(()->Toast.makeText(this,tr(e.getMessage(),"阅读器暂不可用，请稍后重试。"),Toast.LENGTH_SHORT).show());
             }
         });
     }

@@ -113,21 +113,22 @@ if header[0]!=0xde020109:
     raise ValueError("Unexpected locale archive")
 categories="CTYPE NUMERIC TIME COLLATE MONETARY MESSAGES ALL PAPER NAME ADDRESS TELEPHONE MEASUREMENT IDENTIFICATION".split()
 with (assets/"resources").open("a") as listing:
+    missing={"en_US.utf8","zh_CN.utf8"}
     for _,name,record in struct.iter_unpack("<III",archive[header[2]:header[2]+12*header[4]]):
-        if not name or not archive.startswith(b"en_US.utf8\0",name):
+        locale=archive[name:archive.index(b"\0",name)].decode() if name else ""
+        if locale not in missing:
             continue
         for index,category in enumerate(categories):
             if category=="ALL":continue
             start,size=struct.unpack_from("<II",archive,record+4+8*index)
             if not size or start+size>len(archive):raise ValueError(category)
-            rel=Path("usr/lib/locale/en_US.utf8")/("LC_"+category)
+            rel=Path("usr/lib/locale")/locale/("LC_"+category)
             if category=="MESSAGES":rel=rel/"SYS_LC_MESSAGES"
             (assets/rel).parent.mkdir(parents=True,exist_ok=True)
             (assets/rel).write_bytes(archive[start:start+size])
             print(rel,file=listing)
-        break
-    else:
-        raise ValueError("PW6 English locale unavailable")
+        missing.remove(locale)
+    if missing:raise ValueError(f"Missing PW6 locales: {missing}")
 # Initialize offline tables from PW6's own schema, without sync triggers.
 import sqlite3
 for schema in ("cc", "dcm"):

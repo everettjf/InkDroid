@@ -2,7 +2,15 @@
 
 Run the original Kindle Home, Library and reader on a compatible Android phone. InkDroid runs the ARM32 programs directly, without root, QEMU or a computer.
 
-**[Download InkDroid 0.1.0 APK](https://github.com/everettjf/InkDroid/releases/download/v0.1.0/InkDroid-0.1.0.apk)** · [Pixel 6 video demo](https://github.com/everettjf/InkDroid/releases/download/v0.1.0/InkDroid-0.1.0-Pixel6.mp4) · [Release notes and checksums](https://github.com/everettjf/InkDroid/releases/tag/v0.1.0) · [中文安装指南](native/MOBILE.md)
+**[Download InkDroid 0.1.0 · English / 简体中文](https://github.com/everettjf/InkDroid/releases/download/v0.1.0/InkDroid-0.1.0-bilingual.apk)** · [Pixel 6 video demo](https://github.com/everettjf/InkDroid/releases/download/v0.1.0/InkDroid-0.1.0-Pixel6.mp4) · [Release notes and checksums](https://github.com/everettjf/InkDroid/releases/tag/v0.1.0) · [中文安装指南](native/MOBILE.md)
+
+## Language / 语言
+
+InkDroid follows the phone language by default. Chinese uses Simplified Chinese and other languages use English. Tap **EN** or **中文** on the setup screen or the bottom toolbar to change it. The reader restarts and remembers your choice. Reopen your book from the library to resume reading.
+
+默认跟随系统语言。点首次设置页或底栏的 **EN** 或 **中文**，可选择跟随系统、英语或简体中文。切换后阅读器重启，书库和进度保留，图书原文不会被翻译。
+
+Already using 0.1.0? Install the bilingual APK over the original to keep your books. The [bilingual source archive](https://github.com/everettjf/InkDroid/releases/download/v0.1.0/InkDroid-0.1.0-bilingual-source.zip) corresponds to this update. The original tag still identifies the initial build.
 
 ## Before you install
 
@@ -19,7 +27,7 @@ Run the original Kindle Home, Library and reader on a compatible Android phone. 
 
 Books and reading positions stay on this device. Uninstalling the app or clearing its data removes them. The mobile release uses `dev.inkdroid.mobile` and keeps a separate library from the earlier personal and developer builds.
 
-The [demo](https://github.com/everettjf/InkDroid/releases/download/v0.1.0/InkDroid-0.1.0-Pixel6.mp4) shows first launch, firmware setup, a Chinese MOBI import and reading progress after a restart. Only the download wait is sped up (12×). The recording used a separate app ID to preserve the existing library.
+The [demo](https://github.com/everettjf/InkDroid/releases/download/v0.1.0/InkDroid-0.1.0-Pixel6.mp4) shows first launch, firmware setup, an English MOBI import and reading progress after a restart. Only the download wait is sped up (12×). The English recording uses the original 0.1.0 interface with a separate app ID to preserve the existing library. The bilingual build adds a language button.
 
 ## Build and development
 

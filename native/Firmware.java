@@ -14,7 +14,7 @@ final class Firmware {
     static final long SIZE=411848917L;
     static final String SHA="2720e427a5d2ea55fb534f85bf2b3a27cec6ee8da6895e81acdd1d00ef1d313c";
     private static final int BUFFER=128*1024;
-    interface Status { void show(String message) throws IOException; }
+    interface Status { void show(String english,String chinese,String detail) throws IOException; }
     private final Status status;
     private final File root;
     private final byte[] buffer=new byte[BUFFER];
@@ -30,7 +30,7 @@ final class Firmware {
         try { downloadFrom(CDN,file); }
         catch(IOException error){
             if(error instanceof InterruptedIOException && !(error instanceof SocketTimeoutException))throw error;
-            status.show("Retrying with Amazon S3…");
+            status.show("Retrying with Amazon S3…","正在通过亚马逊 S3 重试…","");
             downloadFrom(URL_BIN,file);
         }
     }
@@ -38,7 +38,7 @@ final class Firmware {
         long offset=file.length();
         if(offset>SIZE){Files.delete(file.toPath());offset=0;}
         if(offset==SIZE)return;
-        status.show("Connecting to Amazon…\nKindle Paperwhite · 5.20.1");
+        status.show("Connecting to Amazon…","正在连接亚马逊…","\nKindle Paperwhite · 5.20.1");
         HttpURLConnection c=(HttpURLConnection)new URL(url).openConnection();
         try {
             c.setInstanceFollowRedirects(false);
@@ -61,7 +61,7 @@ final class Firmware {
                     if(System.nanoTime()-last>500000000L || offset==SIZE){
                         last=System.nanoTime();
                         long rate=(offset-initial)*1000000000L/Math.max(1,last-start)/1024;
-                        status.show("Downloading from Amazon\n"+(offset>>20)+" / 393 MiB · "+offset*100/SIZE+"%\n"+rate+" KiB/s");
+                        status.show("Downloading from Amazon","正在从亚马逊下载","\n"+(offset>>20)+" / 393 MiB · "+offset*100/SIZE+"%\n"+rate+" KiB/s");
                     }
                 }
             }
@@ -69,7 +69,7 @@ final class Firmware {
     }
 
     void verify(File file) throws Exception {
-        status.show("Verifying firmware…");
+        status.show("Verifying firmware…","正在校验固件…","");
         MessageDigest digest=MessageDigest.getInstance("SHA-256");
         try(InputStream in=new FileInputStream(file)){
             for(int n;(n=in.read(buffer))!=-1;)digest.update(buffer,0,n);
@@ -91,7 +91,7 @@ final class Firmware {
     }
 
     private void image(File ota,File image) throws Exception {
-        status.show("Unpacking Kindle software…");
+        status.show("Unpacking Kindle software…","正在解包 Kindle 固件…","");
         try(FileInputStream src=new FileInputStream(ota)){
             src.getChannel().position(131392);
             try(DataInputStream tar=new DataInputStream(new GZIPInputStream(new Recovery(src),BUFFER))){
@@ -114,7 +114,7 @@ final class Firmware {
                     long size=0;
                     for(int n;(n=gz.read(buffer))!=-1;){
                         out.write(buffer,0,n);
-                        if((size>>23)!=((size+n)>>23))status.show("Unpacking Kindle software\n"+((size+n)>>20)+" / 768 MiB");
+                        if((size>>23)!=((size+n)>>23))status.show("Unpacking Kindle software","正在解包 Kindle 固件","\n"+((size+n)>>20)+" / 768 MiB");
                         size+=n;
                     }
                 }
@@ -156,7 +156,7 @@ final class Firmware {
             image(ota,img);
             int index=0;
             for(String line;(line=lines.readLine())!=null;){
-                if(index++%40==0)status.show("Preparing Kindle files…\n"+index+" / 2,063");
+                if(index++%40==0)status.show("Preparing Kindle files…","正在准备 Kindle 文件…","\n"+index+" / 2,075");
                 String[] row=line.split(" ",5);
                 File source=img;
                 if(row[0].equals("fonts")){

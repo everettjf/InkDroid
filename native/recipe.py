@@ -104,4 +104,4 @@ for row in (assets/'paths').read_text().splitlines():
         patch=str(changes[0])
     record('root','runtime/'+name,expected,runs(data),patch)
 recipe.close()
-assert len((out/"recipe").read_text().splitlines()) == 2063
+assert len((out/"recipe").read_text().splitlines()) == 2075
