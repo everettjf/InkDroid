@@ -98,7 +98,7 @@ from PySquashfsImage import SquashFsImage
 with SquashFsImage.from_file(str(root/"usr/java/lib/fonts.sqsh")) as image, (assets/"resources").open("a") as listing:
     for font in image:
         name=Path(str(font.path)).name
-        if font.is_file and name.endswith((".ttf",".otf")) and name.startswith(("Amazon","Bookerly","Caecilia","Helvetica","Baskerville")):
+        if font.is_file and name.endswith((".ttf",".otf")) and name.startswith(("Amazon","Bookerly","Caecilia","Helvetica","Baskerville","STHeitiMedium","STSongMedium","STSongTC","STHeitiTC")):
             rel=Path("usr/java/lib/fonts")/name
             (assets/rel).parent.mkdir(parents=True,exist_ok=True)
             (assets/rel).write_bytes(image.read_file(font.inode))
@@ -128,3 +128,19 @@ with (assets/"resources").open("a") as listing:
         break
     else:
         raise ValueError("PW6 English locale unavailable")
+# Initialize offline tables from PW6's own schema, without sync triggers.
+import sqlite3
+for schema in ("cc", "dcm"):
+    sql=(root/"usr/share/cc"/(schema+".sqls")).read_text()
+    db=sqlite3.connect(assets/(schema+".db"))
+    for section in sql.split("\n--## ")[1:]:
+        match=re.match(r"Create: (Entries|Collections|Series|Collation|CollectionsJournal|DeviceContentEntry|EntryUserAssociation):([0-9]+)\s*\n",section)
+        if not match: continue
+        statement=re.sub(r"--[^\n]*","",section[match.end():]).strip()
+        statement=statement[:statement.rfind(")")+1]
+        db.execute(re.sub("COLLATE icu","",statement,flags=re.I))
+    if schema=="cc":
+        db.execute("ALTER TABLE Entries ADD COLUMN p_embeddedCdeKey")
+        db.execute("CREATE UNIQUE INDEX local_location ON Entries(p_location)")
+    db.commit()
+    db.close()

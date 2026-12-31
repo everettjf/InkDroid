@@ -16,6 +16,37 @@ import java.util.concurrent.TimeUnit;
 
 public final class NativeHost extends Activity {
     File root;
+    private final long started=android.os.SystemClock.elapsedRealtime();
+    private long elapsed(){return android.os.SystemClock.elapsedRealtime()-started;}
+    private void pickBook(){
+        android.content.Intent pick=new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT);
+        pick.addCategory(android.content.Intent.CATEGORY_OPENABLE);
+        pick.setType("*/*");
+        startActivityForResult(pick,42);
+    }
+    @Override protected void onActivityResult(int request,int result,android.content.Intent data){
+        super.onActivityResult(request,result,data);
+        if(request!=42 || result!=RESULT_OK || data==null || data.getData()==null)return;
+        worker.execute(()->{
+            try{
+                String title=new Library(this).add(data.getData());
+                runOnUiThread(()->Toast.makeText(this,"In Library • "+title,Toast.LENGTH_LONG).show());
+                if(!done){
+                    launch("closeImport","usr/bin/lipc-set-prop","com.lab126.kppReader",
+                            "closeDocument","").waitFor(2,TimeUnit.SECONDS);
+                    route("KPP_HOME");
+                    Thread.sleep(650);
+                    route("KPP_LIBRARY");
+                }
+            }catch(Exception e){
+                runOnUiThread(()->Toast.makeText(this,"Import failed • "+e.getMessage(),Toast.LENGTH_LONG).show());
+            }
+        });
+    }
+    private void route(String view)throws Exception {
+        launch("go","usr/bin/lipc-set-prop","com.lab126.KPPMainApp","go",
+            "1:"+view+":1:app://com.lab126.KPPMainApp?view="+view).waitFor(2,TimeUnit.SECONDS);
+    }
     Panel panel;
     TextView text;
     PrintWriter log;
@@ -161,9 +192,10 @@ public final class NativeHost extends Activity {
                 PrintWriter w = new PrintWriter(new File(root,"report.txt"));
                 log = w;
                 report("InkDroid Native  /  PW6 5.20.1\nAndroid "+android.os.Build.VERSION.RELEASE+" • "+Os.uname().machine+" • "+(android.os.Process.is64Bit()?"64":"32")+" bit process");
+                boolean desktop=getIntent().getBooleanExtra("desktop",false);
+                if(desktop)runOnUiThread(()->setContentView(console));
                 prepare();
                 if(getIntent().getBooleanExtra("desktop",false)) {
-                    runOnUiThread(()->setContentView(console));
                     desktop();
                 } else openSample();
             } catch (Exception e) { runOnUiThread(() -> {if(!done){setContentView(console);text.append(e.toString());}}); }
@@ -177,6 +209,9 @@ public final class NativeHost extends Activity {
     }
 
     void installFramework() throws Exception {
+        File marker=new File(root,"resources.ready");
+        long version=getPackageManager().getPackageInfo(getPackageName(),0).lastUpdateTime;
+        if(marker.isFile() && new String(Files.readAllBytes(marker.toPath())).equals(Long.toString(version)))return;
         try (BufferedReader r=new BufferedReader(new InputStreamReader(getAssets().open("resources")))) {
             for (String name; (name=r.readLine())!=null;) {
                 File dest=new File(root,name);
@@ -193,6 +228,7 @@ public final class NativeHost extends Activity {
             .replace("file:/opt/","file:"+root+"/opt/")
             .replace("/var/log/osgicache",cache.toString());
         Files.write(config,options.getBytes());
+        Files.write(marker.toPath(),Long.toString(version).getBytes());
     }
 
     void framework() throws Exception {
@@ -216,6 +252,9 @@ public final class NativeHost extends Activity {
     }
 
     void prepare() throws Exception {
+        File prepared=new File(root,"runtime.ready");
+        String version=getApplicationInfo().nativeLibraryDir+"-"+getPackageManager().getPackageInfo(getPackageName(),0).lastUpdateTime;
+        if(prepared.exists() && version.equals(new String(Files.readAllBytes(prepared.toPath()))))return;
         try (BufferedReader r = new BufferedReader(new InputStreamReader(getAssets().open("paths")))) {
             for (String line; (line=r.readLine())!=null;) {
                 String[] pair = line.split(" ");
@@ -230,6 +269,7 @@ public final class NativeHost extends Activity {
                 Files.copy(in,new File(root,name).toPath(),StandardCopyOption.REPLACE_EXISTING);
             }
         }
+        Files.write(prepared.toPath(),version.getBytes());
     }
 
     ProcessBuilder command(String... args) {
@@ -286,6 +326,8 @@ public final class NativeHost extends Activity {
     }
     final List<Process> session=new java.util.concurrent.CopyOnWriteArrayList<>();
     Process launch(String name,String... args) throws Exception {
+        if(done)throw new InterruptedIOException("Session closed");
+        session.removeIf(child->!child.isAlive());
         ProcessBuilder builder=command(args);
         Map<String,String> env=builder.environment();
         env.put("INK_SESSION","1");
@@ -310,14 +352,34 @@ public final class NativeHost extends Activity {
         return p;
     }
 
+    // Wait for a painted navigation bar, not just a live process. The XWD
+    // buffer can remain entirely blank for several seconds after JS starts.
+    boolean homeDrawn() throws IOException {
+        try(RandomAccessFile frame=new RandomAccessFile(new File(root,"tmp/Xvfb_screen0"),"r")){
+            long offset=frame.length()-1080L*1440*4;
+            if(offset<100)return false;
+            frame.seek(offset+1220L*1080*4);
+            byte[] data=new byte[1080*4*116];
+            frame.readFully(data);
+            int dark=0,light=0;
+            for(int i=0;i<data.length;i+=32){
+                if((data[i]&255)<64)dark++;
+                if((data[i]&255)>192)light++;
+            }
+            return dark>100 && light>5000;
+        }
+    }
+
     void desktop() throws Exception {
-        report("Installing Kindle resources…");
+        report("Preparing Kindle Library…");
         installFramework();
         for(String dir:new String[]{"tmp/.X11-unix","var/run","proc","var/lock","var/tmp","var/local/java/prefs/com.amazon.ebook.framework","var/local/ccat_forward","var/local/root","var/local/kpp","var/local/system","mnt/us/documents","mnt/us/documents/InkDroid.sdr","run","etc","tmp/root"})
             new File(root,dir).mkdirs();
-        Files.write(new File(root,"fonts.conf").toPath(),("<fontconfig><dir>"+root+"/usr/java/lib/fonts</dir><dir>/system/fonts</dir><cachedir>"+root+"/tmp</cachedir></fontconfig>").getBytes());
+        Files.write(new File(root,"fonts.conf").toPath(),("<fontconfig><dir>"+root+"/usr/java/lib/fonts</dir><cachedir>"+root+"/tmp</cachedir></fontconfig>").getBytes());
         java.nio.file.Path modules=new File(root,"etc/pango/pango.modules").toPath();
-        Files.write(modules,new String(Files.readAllBytes(modules)).replace("/usr/lib/pango",root+"/usr/lib/pango").getBytes());
+        String pango=new String(Files.readAllBytes(modules));
+        if(!pango.contains(root+"/usr/lib/pango"))
+            Files.write(modules,pango.replace("/usr/lib/pango",root+"/usr/lib/pango").getBytes());
         Files.write(new File(root,"pangorc").toPath(),("[Pango]\nModuleFiles="+modules+"\n").getBytes());
         try(InputStream in=getAssets().open("sample.pdf")){
             Files.copy(in,new File(root,"mnt/us/documents/InkDroid.pdf").toPath(),StandardCopyOption.REPLACE_EXISTING);
@@ -325,6 +387,8 @@ public final class NativeHost extends Activity {
         try(InputStream in=getAssets().open("sample.azw")){
             Files.copy(in,new File(root,"mnt/us/documents/InkDroid.azw").toPath(),StandardCopyOption.REPLACE_EXISTING);
         }
+        new Library(this).sample();
+        report("Resources ready • "+elapsed()+" ms");
         Files.deleteIfExists(new File(root,"tmp/.X11-unix/X9").toPath());
         for(String db:new String[]{"var/local/appreg.db","var/local/root/sysreg.db"}) {
             File dest=new File(root,db);
@@ -341,8 +405,10 @@ public final class NativeHost extends Activity {
         Process bus=startBus();
         session.add(bus);
         if(done){bus.destroyForcibly();return;}
+        Files.deleteIfExists(new File(root,"tmp/Xvfb_screen0").toPath());
         Process x=launch("display","usr/bin/Xvfb",":9","-fbdir",root+"/tmp","-dpi","300","-screen","0","1080x1440x24","-nolisten","tcp","-nolisten","local","-noreset","-fp","built-ins","-xkbdir",root+"/usr/share/X11/xkb","-extension","GLX","-extension","MIT-SHM");
-        Thread.sleep(1500);
+        for(int i=0;i<100 && x.isAlive() && !new File(root,"tmp/.X11-unix/X9").exists();i++)
+            Thread.sleep(20);
         if(!x.isAlive())throw new IOException("X11 startup failed. See display.log");
         // Synthetic identity for the offline test device.
         Files.write(new File(root,"proc/usid").toPath(),"INKDROID00000001".getBytes());
@@ -354,7 +420,7 @@ public final class NativeHost extends Activity {
         new File(root,"tmp/varlocal-size").createNewFile();
         for(File file:new File(root,"tmp").listFiles())if(file.getName().startsWith("shm-"))Files.deleteIfExists(file.toPath());
         launch("devcap","usr/bin/devcap-daemon");
-        Thread.sleep(300);
+        Thread.sleep(100);
         launch("dpi","usr/bin/devcap-get-feature","-i","screen","dpi");
         launch("lipc","usr/bin/lipc-daemon","-f","-p","etc/lipc-daemon-props.conf","-e","etc/lipc-daemon-events.conf");
         launch("config","usr/bin/register","-m","opt/var/local/reg/ServerConfig.db").waitFor(3,TimeUnit.SECONDS);
@@ -366,29 +432,33 @@ public final class NativeHost extends Activity {
         if(getIntent().getBooleanExtra("testInput",false))launch("xev","usr/bin/xev","-geometry","600x600+220+400");
         Process home=launch("home","app/bin/KPPMainApp");
         launch("pdf","usr/bin/pdfreader");
-        Thread.sleep(1800);
+        report("Kindle process started • "+elapsed()+" ms");
 
         if(!getIntent().getBooleanExtra("testInput",false)){
-            for(int i=0;i<100 && !done && home.isAlive();i++){
-                String logText=new String(Files.readAllBytes(new File(root,"home.log").toPath()));
-                if(logText.contains("Loading JS from file")){
-                    Thread.sleep(4000);
+            long deadline=elapsed()+60000;
+            long nextReport=elapsed()+2000;
+            boolean routed=false;
+            while(!done && home.isAlive() && x.isAlive()){
+                if(!routed && new String(Files.readAllBytes(new File(root,"home.log").toPath()))
+                        .contains("Loading JS from file")){
+                    report("Loading Home • "+elapsed()+" ms");
+                    Thread.sleep(400);
                     if(done)return;
-                    launch("go","usr/bin/lipc-set-prop","com.lab126.KPPMainApp","go","1:KPP_HOME:1:app://com.lab126.KPPMainApp?view=KPP_HOME");
-                    for(int retry=0;retry<20 && !done;retry++){
-                        Thread.sleep(500);
-                        if(new String(Files.readAllBytes(new File(root,"home.log").toPath()))
-                                .contains("Active KPP view set to KPP_HOME"))break;
-                    }
-                    Thread.sleep(1200);
-                    break;
+                    route("KPP_HOME");
+                    routed=true;
                 }
-                if(i%10==0)report("Waiting for Kindle Home… "+i+" s");
-                Thread.sleep(1000);
+                if(routed && homeDrawn())break;
+                if(elapsed()>deadline)throw new IOException("Home did not draw. See home.log");
+                if(elapsed()>=nextReport){
+                    report("Starting Kindle Home… "+elapsed()/1000+" s elapsed");
+                    nextReport=elapsed()+3000;
+                }
+                Thread.sleep(100);
             }
         }
         if(!done && (!home.isAlive() || !x.isAlive()))throw new IOException("Kindle startup failed. See home.log and display.log");
         if(!done) {
+            report("Display attached • "+elapsed()+" ms");
             Process input=launch("pointer",getApplicationInfo().nativeLibraryDir+"/libpointer.so");
             runOnUiThread(()->{
                 if(done)return;
@@ -403,10 +473,9 @@ public final class NativeHost extends Activity {
                 display.addView(panel,new LinearLayout.LayoutParams(-1,0,1));
                 LinearLayout controls=new LinearLayout(this);
                 controls.setGravity(Gravity.CENTER);
-                Button sample=button("Open field notes");
-                sample.setOnClickListener(v->sendReader("openDocumentWithParams",
-                    "{\"uri\":\"file:///mnt/us/documents/InkDroid.azw\",\"bookFormat\":\"mobi7\",\"position\":\"0\",\"asin\":\"INKDROID01\",\"cdeType\":\"PDOC\"}"));
-                controls.addView(sample);
+                Button add=button("Import MOBI");
+                add.setOnClickListener(v->pickBook());
+                controls.addView(add);
                 Button close=button("Close book");
                 close.setOnClickListener(v->sendReader("closeDocument",""));
                 controls.addView(close);

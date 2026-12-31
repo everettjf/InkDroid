@@ -2,9 +2,14 @@
 
 This is an independent Android app, `dev.inkdroid.nativehost`. It runs ARM32 programs from a local PW6 5.20.1 image directly on an ARM32-capable Android kernel. It has no QEMU dependency, emulator backend or network permission. The original full-system app remains separate.
 
-Tap **Kindle desktop · experimental** to start the original KPPMainApp. Allow about a minute for offline services to time out. Home and Library render on the Pixel 6. Cancel the optional sign-in prompt. Select **Open field notes** below the display to open the generated MOBI7 sample in the original KPP reader. Dismiss any first-run tips. Tap the right edge for the next page, the left edge for the previous page, or the top for the reader controls. **Close book** returns to the desktop. Android Back or **Exit** leaves the desktop.
+## Read a local book
 
-The button sends a LIPC open request directly to the reader. The book is not indexed in Library. This build does not support importing arbitrary books or restoring the original reader's position. The sample PDF on the initial screen uses the stock libfpdfemb.so with Android controls.
+1. Open InkDroid Native and tap **Kindle desktop · experimental**. Wait for the Home and Library tabs.
+2. Tap **Import MOBI** and choose a trusted, DRM-free MOBI6/7 file (including legacy MOBI inside .azw) up to 128 MiB. Android grants access to that document only. The app copies it into private storage. The original stays in place.
+3. In **Library**, dismiss the optional sign-in prompt with **Cancel**, then tap the book. The sample **InkDroid Field Notes** is also indexed.
+4. Dismiss any first-use tips. Tap the right edge to advance, left edge to go back, or top for the Kindle toolbar. **Close book** returns to the desktop. **Exit** leaves the desktop.
+
+The offline catalog persists across restarts and deduplicates identical file bytes. Clearing app data or uninstalling removes imported copies. The reader currently opens at the beginning. The importer does not support EPUB, PDF, KFX, AZW3/KF8 or encrypted files. The initial PDF demo uses the firmware library with separate Android controls.
 
 ## Reproduce on Apple Silicon
 
@@ -32,7 +37,13 @@ Keep the debug APK private. It contains proprietary files copied from the local 
 
 Xvfb runs at 1080 × 1440 and 300 DPI inside the Android app. Panel reads the XWD framebuffer and sends scaled touch coordinates over a pipe to the XTest client. The host maps firmware paths, board data and the display socket into private storage. It serves a synthetic device ID for local offline use. Ordinary Linux calls run directly, without intercepting every syscall.
 
-The app uses D-Bus and LIPC to launch KPP views directly. The full Java framework, IPCN across processes, catalog indexing, accounts and cloud services remain incomplete. No Android system services are installed. Private logs include files/home.log and files/display.log.
+The app uses D-Bus and LIPC to launch KPP views directly. The build creates an app-owned offline catalog from the local firmware SQL schemas. The importer writes Entries directly. KPP renders its own Library and issues file launches, which the compatibility layer passes to kppReader for the catalog’s generated filenames. The Java catalog scanner, cross-process IPCN, accounts and cloud services remain unavailable. No Android system services are installed. Private logs include files/home.log and files/display.log.
+
+## Startup on Pixel 6
+
+The offline host reports unavailable registration immediately, bounds IPC connection waits and caches the bundled fonts and installed resources. It uses the firmware’s Latin and Chinese fonts. Other scripts may have limited coverage.
+
+On Android 17, launching with `--ez desktop true` took 7.14 seconds with the resource and font caches cleared. Two force-stopped launches with caches retained took 1.80 and 1.66 seconds. These are individual observations. The measurement starts at activity construction and ends after detecting dark and light pixels in the Home navigation strip, before Android presents its first frame. The initial PDF demo and installation are excluded.
 
 ## Pixel 6 checks
 

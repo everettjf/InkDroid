@@ -12,6 +12,9 @@ static const char *local(const char *p,char *b) {
     if(!strcmp(p,"/proc/usid") || !strcmp(p,"/proc/board_id") || !strcmp(p,"/proc/device_type_id") || !strcmp(p,"/proc/product_name")){
         snprintf(b,4096,"%s%s",getenv("HOME"),p);return b;
     }
+    if(!strncmp(p,"/var/local/cc.db",16) || !strncmp(p,"/var/local/dcm.db",17)){
+        snprintf(b,4096,"%s/offline/%s",getenv("HOME"),p+11);return b;
+    }
     const char *prefixes[]={"/tmp","/var","/usr","/app","/opt","/mnt","/etc","/lib","/run",0};
     for(int i=0;prefixes[i];i++){
         unsigned n=strlen(prefixes[i]);
@@ -91,6 +94,13 @@ int link(const char *p,const char *q){
     char b[4096],c[4096];
     if(getenv("INK_SESSION") && !strcmp(q,"/tmp/.X9-lock"))
         return renameat2(-100,local(p,b),-100,local(q,c),1);
+    // Fontconfig only needs an exclusive lock in our private cache.
+    // Use the same atomic no-replace operation as Xvfb's lock file.
+    const char *home=getenv("HOME");
+    if(home && getenv("INK_SESSION") && !strncmp(p,home,strlen(home)) &&
+       !strncmp(q,home,strlen(home)) && strstr(p,"/tmp/") && strstr(q,"/tmp/") &&
+       strstr(p,".cache-3.TMP-") && strstr(q,".cache-3.LCK"))
+        return renameat2(-100,p,-100,q,1);
     int (*f)(const char*,const char*)=dlsym(NEXT,"link");
     return f(local(p,b),local(q,c));
 }
@@ -226,3 +236,38 @@ int LipcGetStringProperty(void *handle,const char *source,const char *prop,char 
 }
 MAP2(int,statfs,void*)
 MAP2(int,statvfs,void*)
+
+// The offline runtime has no registration daemon. Return the normal
+// service-unavailable result immediately instead of retrying for 30 s.
+int libreg_init(void){return 19;}
+
+// KPP Library asks appmgrd to start a local file. The stock manager waits
+// for the Java framework. Route only our own catalog files to the KPP reader.
+int LipcSetStringProperty(void *handle,const char *source,const char *prop,const char *value){
+    int (*sendprop)(void*,const char*,const char*,const char*)=dlsym(NEXT,"LipcSetStringProperty");
+    const char *prefix="file:///mnt/us/documents/";
+    if(getenv("INK_SESSION") && source && prop && value &&
+       !strcmp(source,"com.lab126.appmgrd") && !strcmp(prop,"start") &&
+       !strncmp(value,prefix,strlen(prefix))){
+        const char *key=value+strlen(prefix);
+        int sample=!strcmp(key,"InkDroid.azw");
+        unsigned len=0;
+        while((key[len]>='0' && key[len]<='9') || (key[len]>='a' && key[len]<='f'))len++;
+        if(sample || (len==32 && !strcmp(key+len,".azw"))){
+            char params[320];
+            snprintf(params,sizeof params,"{\"uri\":\"%s\",\"bookFormat\":\"mobi7\",\"position\":\"0\",\"asin\":\"%.*s\",\"cdeType\":\"PDOC\"}",
+                value,sample?10:32,sample?"INKDROID01":key);
+            return sendprop(handle,"com.lab126.kppReader","openDocumentWithParams",params);
+        }
+    }
+    return sendprop(handle,source,prop,value);
+}
+
+// IPCN cannot bind remote endpoints in this offline session. Preserve the
+// original connection result and cap the wait for each absent service.
+#define SYNC_CONNECT "_ZN7orpheus9framework4ipcf26IPCFClientConnectionHelper11syncConnectEj"
+int connect_offline(void *,unsigned) __asm__(SYNC_CONNECT);
+int connect_offline(void *client,unsigned timeout){
+    int (*real)(void*,unsigned)=dlsym(NEXT,SYNC_CONNECT);
+    return real(client,getenv("INK_SESSION") && timeout>1 ? 1 : timeout);
+}
