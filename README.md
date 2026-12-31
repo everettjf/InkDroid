@@ -6,7 +6,21 @@ Run the original Kindle Home, Library and reader on Android. Import a DRM-free M
 
 **New in 0.1.2** — One APK runs on both Pixel 6 and Pixel 10 Pro. InkDroid automatically runs Kindle's ARM32 programs natively where supported and uses [ARM64 dynamic translation](native/arm64/README.md) on 64-bit-only phones.
 
-**Watch the demos** · [Pixel 10 Pro · v0.1.2 · 0:25](https://github.com/everettjf/InkDroid/releases/download/v0.1.2/InkDroid-0.1.2-Pixel10Pro.mp4) · [Pixel 6 · v0.1.0 · 1:43](https://github.com/everettjf/InkDroid/releases/download/v0.1.0/InkDroid-0.1.0-Pixel6.mp4)
+## Watch the demos
+
+### Pixel 10 Pro · v0.1.2 · 0:25
+
+https://github.com/user-attachments/assets/66f24808-f0e2-4915-a1e6-cf8371060e52
+
+[Download the Pixel 10 Pro demo (MP4)](https://github.com/everettjf/InkDroid/releases/download/v0.1.2/InkDroid-0.1.2-Pixel10Pro.mp4)
+
+### Pixel 6 · v0.1.0 · 1:43
+
+https://github.com/user-attachments/assets/0789b7c5-e976-491d-9cc3-5d7062d0635f
+
+[Download the Pixel 6 demo (MP4)](https://github.com/everettjf/InkDroid/releases/download/v0.1.0/InkDroid-0.1.0-Pixel6.mp4)
+
+## Screenshots
 
 | Home · Pixel 6 | Library · Pixel 10 Pro | Resuming a book · Pixel 10 Pro |
 |:---:|:---:|:---:|
