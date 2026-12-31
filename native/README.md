@@ -1,4 +1,6 @@
-# InkDroid Reader · 0.2.0
+# Personal and developer builds
+
+For the current mobile release, see the [InkDroid installation guide](../README.md#read-your-first-book).
 
 The personal reader uses `dev.inkdroid.reader`. The developer app uses `dev.inkdroid.nativehost`. They have independent private libraries. It runs ARM32 programs from a local PW6 5.20.1 image directly on an ARM32-capable Android kernel. It has no QEMU dependency, emulator backend or network permission. The original full-system app remains separate.
 
