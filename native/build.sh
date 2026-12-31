@@ -51,7 +51,7 @@ fi
 zipalign -f -P 16 4 base.apk aligned.apk
 if [[ -n ${INK_MOBILE_IMAGE:-} ]]; then
     cd ../..
-    bash native/sign-reader.sh "$out/aligned.apk" build/InkDroid-0.1.0-bilingual.apk
+    bash native/sign-reader.sh "$out/aligned.apk" build/InkDroid-0.1.0.apk
     exit 0
 fi
 if [[ ${INK_READER_BUILD:-0} == 1 ]]; then
