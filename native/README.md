@@ -2,16 +2,16 @@
 
 For the current mobile release, see the [InkDroid installation guide](../README.md#read-your-first-book).
 
-The personal reader uses `dev.inkdroid.reader`. The developer app uses `dev.inkdroid.nativehost`. They have independent private libraries. It runs ARM32 programs from a local PW6 5.20.1 image directly on an ARM32-capable Android kernel. It has no QEMU dependency, emulator backend or network permission. The original full-system app remains separate.
+The personal reader uses `dev.inkdroid.reader`. The developer app uses `dev.inkdroid.nativehost`. They have independent private libraries. Both builds run ARM32 programs from a local PW6 5.20.1 image and require ARM32 app support. They include firmware components and must stay private. For ARM64-only phones use the [universal mobile build](../README.md#build-from-source).
 
 ## Build the personal APK on Apple Silicon
 
 Install Python 3.10+ with pip, Git, Swift with AppKit, e2fsprogs, Android Studio JBR, Android SDK platform 35, Build Tools 36.0.0 and NDK 29.0.14206865. The download option also requires KindleTool on PATH. Run from the checkout root.
 
 ```sh
-bash native/reader.sh --download
-# Alternatively use an existing trusted PW6 5.20.1 image
-# bash native/reader.sh /path/to/rootfs.img
+bash native/reader.sh work/firmware/versions/kindle-paperwhite-6/5.20.1/rootfs.img
+# Optional firmware download with KindleTool
+# bash native/reader.sh --download
 shasum -a 256 -c build/InkDroidReader.apk.sha256
 adb -s "$ANDROID_SERIAL" install -r build/InkDroidReader.apk
 ```
@@ -32,7 +32,7 @@ The offline catalog persists across restarts and deduplicates identical file byt
 Use the tools listed in the [main README](../README.md) and a trusted, locally extracted PW6 5.20.1 filesystem. These steps assume a 4 KiB page size and Android support for armeabi-v7a. Android 17 may show a deprecated ABI notice. A 64-bit-only phone cannot run this build.
 
 ```sh
-root=$(bash native/extract.sh work/eink/firmware/versions/kindle-paperwhite-6/5.20.1/rootfs.img)
+root=$(bash native/extract.sh work/firmware/versions/kindle-paperwhite-6/5.20.1/rootfs.img)
 bash native/build.sh "$root"
 adb -s "$ANDROID_SERIAL" install --no-incremental -r build/InkDroidNative.apk
 adb -s "$ANDROID_SERIAL" shell am start -n dev.inkdroid.nativehost/.NativeHost
