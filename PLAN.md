@@ -2,7 +2,15 @@
 
 **建议先做两周验证。** 目标是在一台未 Root 的 arm64 Android 真机上，用普通 APK 本地运行 Kindle 原厂界面和阅读器。先移植上游的 QEMU 全系统模拟，保留上游为启动所做的客体适配。首版允许用 Mac 准备实例，手机导入后必须能断开电脑、离线独立运行。手机直接导入原始固件作为后续里程碑。
 
-## 已知条件与待证假设
+## 0.1.0-dev 验证记录
+
+- 已在 Mac、Android 15 ARM64 模拟器和 Android 17 Pixel 6 上看到 PW6 5.20.1 的原厂 Home，能进书库打开自制 PDF。使用 --no-opkg，虚拟机未连接网卡。应用不申请网络权限。首次启动在 Pixel 6 上约 10 分半钟，超过原定目标。
+- Pixel 6 支持 arm64-v8a 和 armeabi-v7a。抽检 app_ereader、pdfreader、kfxreader、WebReaderViewer、Xorg、appmgrd 和 lipc-daemon，均是 32 位 ARM ELF。不能直接套用 NixBox 的 ARM64 加载器。
+- 首版采用静态 ARM64 QEMU 子进程，借助私有 Unix socket 上的 RFB 显示和触摸，另用 QMP 保存整机快照。通过 SDK 工具直接打包调试版。Android 15 模拟器从文件选择器导入后可阅读，保存第 5 页后重启应用恢复到同一页，可以翻到第 6 页。
+- Pixel 6 冷启动测试从第 1 页翻到第 21 页，快速连点有漏翻。新版在 Pixel 6 上验证了加载由 Mac 生成的同机型快照、手机本地保存第 2 页、重启应用后恢复同一页并翻至第 3 页。一次保存约 8 秒，恢复到显示连接约 4 秒。测试时 USB 保持连接，客体及 APK 均不使用网络。
+- 尚未完成 100 次连续翻页、长时间耗电和多机型验证。下文保留原始预算和方案，实际构建见 [README](README.md)。
+
+## 初始条件与待证假设
 
 - [上游快速入门](https://github.com/katadelos/eink-emulator#quick-start)给出了 PW6、production、5.20.1 的启动示例。首次启动包含额外软件包安装和虚拟网络配置。需要分别验证首次准备和断网冷启动。进入 Home 只能证明桌面可用。
 - [机型配置](https://github.com/katadelos/eink-emulator/blob/main/models.json)中 PW6 使用 aarch64 系统目标、mt8113-bellatrix4、sangria、2G 客体内存和 tb-size=2048。缓存配置不能直接与客体内存相加推算实际驻留量。保留桌面默认值作对照，手机先试 128 和 256 MiB 缓存，测整个应用的 PSS、启动时间和翻页延迟。

@@ -1,0 +1,9 @@
+/build/
+/work/
+*.apk
+*.jks
+*.qcow2
+*.img
+*.ink
+__pycache__/
+.DS_Store
