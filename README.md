@@ -1,74 +1,31 @@
 # InkDroid
 
-InkDroid runs Kindle Paperwhite 6 software locally on Android. The native reader requires 32-bit ARM app support and 4 KiB pages. It uses neither root nor QEMU.
+Run the original Kindle Home, Library and reader on a compatible Android phone. InkDroid runs the ARM32 programs directly, without root, QEMU or a computer.
 
-## InkDroid Reader 0.1.0
+**[Download InkDroid 0.1.0 APK](https://github.com/everettjf/InkDroid/releases/download/v0.1.0/InkDroid-0.1.0.apk)** · [Pixel 6 video demo](https://github.com/everettjf/InkDroid/releases/download/v0.1.0/InkDroid-0.1.0-Pixel6.mp4) · [Release notes and checksums](https://github.com/everettjf/InkDroid/releases/tag/v0.1.0) · [中文安装指南](native/MOBILE.md)
 
-[手机安装和构建说明](native/MOBILE.md) · Android 10+ · Tested target: Pixel 6
+## Before you install
 
-Install the mobile APK and open it on Wi-Fi with 2.2 GiB free. Choose a local PW6 5.20.1 .bin file or download the update from Amazon (393 MiB). Both paths verify SHA-256 and prepare the reader on the phone. Interrupted downloads can resume. Reading works offline. The mobile APK excludes Amazon firmware and uses a separate library from the earlier personal build.
+- **Tested on Pixel 6 running Android 17.** Requires Android 10 or later, support for 32-bit ARM apps (`armeabi-v7a`) and 4 KiB memory pages. A 64-bit-only phone cannot install this APK.
+- **Reserve 2.2 GiB for setup.** The APK contains no Amazon firmware. You can supply a local update or download approximately 393 MiB over Wi-Fi.
+- **Use your own DRM-free books.** The reader supports MOBI6/7, including legacy MOBI in `.azw` files, up to 128 MiB per book. EPUB, AZW3, KFX, PDF import and cloud sync are unsupported.
 
-## InkDroid Reader 0.2.0
+## Start reading
 
-[从零安装与升级](native/INSTALL.zh-CN.md) · [Personal APK build](native/README.md)
+1. Install the APK and open **InkDroid Reader**. Android may show a compatibility warning for the 32-bit app.
+2. Choose **Download from Amazon** or **Choose a local .bin file**. Both paths require Kindle Paperwhite 12th generation (PW6) firmware **5.20.1**. InkDroid verifies SHA-256 and prepares the files on your phone. Keep the screen open. If interrupted, choose **Resume download**.
+3. Open **Library** and tap **Cancel** if prompted to sign in. Try *InkDroid Field Notes* or tap **Import MOBI** to add a book.
+4. Tap the right or left edge to turn pages. Tap **Close book** to return to the library. Reopen a book to continue where you left off, even after restarting the app.
 
-The native reader opens directly into Kindle Home and remembers your place in each local book. On a compatible ARM32 Android device, install the personal APK and tap Library to try the sample. Build locally from the pinned PW6 image. The public source package excludes Amazon firmware and signing material.
+Books and reading positions stay on this device. Uninstalling the app or clearing its data removes them. The mobile release uses `dev.inkdroid.mobile` and keeps a separate library from the earlier personal and developer builds.
 
-## Native experiment
+The [demo](https://github.com/everettjf/InkDroid/releases/download/v0.1.0/InkDroid-0.1.0-Pixel6.mp4) shows first launch, firmware setup, a Chinese MOBI import and reading progress after a restart. Only the download wait is sped up (12×). The recording used a separate app ID to preserve the existing library.
 
-[InkDroid Native](native/README.md) is a separate ARM32 experiment for compatible phones. On a Pixel 6 it runs the original PW6 Home, Library and MOBI reader with a private X11 display and touch input. Tap **Import MOBI** on the native desktop to copy a DRM-free MOBI6/7 book, then open it from **Library**. This build also includes a separate firmware PDF engine demo. This APK uses no QEMU. The instructions below describe the separate full-system build.
+## Build and development
 
-## Full-system quick start
+See the [mobile build and verification guide](native/MOBILE.md) for the release build. Maintainers use a verified PW6 root image to generate an extraction manifest. The Android installer handles downloads, while the native host limits reader socket creation to local Unix sockets. Amazon software remains subject to its own terms. Use only software you are entitled to use.
 
-1. Build the APK and prepare an archive using the instructions below.
-2. Install `build/InkDroid.apk` and copy `Reader.zip` to Downloads on the phone.
-3. Launch InkDroid and tap **Import reader**. Select the archive you prepared. Leave the app open during startup. On our Pixel 6 running Android 17 the first boot took about 10½ minutes and the screen can stay blank while the Kindle framework starts.
-4. Tap **Library**, dismiss the sign-in prompt with **Cancel**, and open **InkDroid**. Dismiss the first-use reading tips. Tap the right edge to turn pages. Tap the top of a page to show the Kindle toolbar.
-5. Use **Save & close** below the reader and wait for InkDroid to exit. Reopen it and tap **Resume reading**. Reserve at least 2.5 GB of free space for this experimental checkpoint. **Open reader** performs a cold boot if no checkpoint is pending. The writable disk stays in app-private storage. Uninstalling the app removes that disk and all reading progress.
-
-Use only your own trusted firmware and DRM-free documents. The archive checksums detect corruption, not who created the archive. The guest has no network device and the app requests no network permission. Account login, store access, cloud sync, and updates inside the guest are outside this preview.
-
-## Build on Apple Silicon
-
-The tested setup uses Homebrew Python 3, Ninja, pkg-config, Meson, Zig 0.17, GLib, Pixman, libslirp, e2fsprogs, KindleTool, Android Studio's JBR, Android SDK platform 35, Build Tools 36.0.0 and NDK 29.0.14206865. Make sure `kindletool` and the e2fsprogs tools are on PATH. Reserve about 20 GB for the source, builds and temporary images.
-
-Run these commands from the InkDroid checkout. The initial build needs internet access for source, build dependencies and the official firmware download. Review [upstream setup instructions](https://github.com/katadelos/eink-emulator#quick-start) first.
-
-```sh
-mkdir -p work
-git clone https://github.com/katadelos/eink-emulator.git work/eink
-git -C work/eink checkout a991abe423b6f01eb46abe8b36aa759d77ff5d56
-git -C work/eink -c submodule.qemu.url=https://github.com/katadelos/qemu.git submodule update --init --depth 1 qemu
-export PATH="/opt/homebrew/opt/e2fsprogs/sbin:/opt/homebrew/opt/e2fsprogs/bin:$PATH"
-bash scripts/runtime.sh work/eink
-bash scripts/apk.sh build/cross/arm/qemu-system-aarch64 work/eink/qemu
-```
-
-The runtime script checks the custom QEMU revision, builds Pixman from source and links the ARM64 executable against static dependencies. The APK script packages the executable and keymap and signs a local debug build. Keep the debug keystore private. Before redistributing any binaries, review the separate licenses and corresponding source requirements of QEMU and its dependencies.
-
-### Prepare an offline instance
-
-```sh
-(
-  cd work/eink/qemu
-  AR=/usr/bin/ar RANLIB=/usr/bin/ranlib ./configure --python=/opt/homebrew/bin/python3 \
-    --target-list=aarch64-softmmu --disable-docs --disable-werror --enable-slirp --disable-pvg -Dqom_cast_debug=false
-  ninja -C build -j6 qemu-system-aarch64 qemu-img
-  codesign --force --sign - build/qemu-system-aarch64
-  codesign --force --sign - build/qemu-img
-)
-(cd work/eink && ./eink create pw6 --model kindle-paperwhite-6 --profile production --firmware 5.20.1 --no-opkg)
-swift tests/Book.swift "$PWD/work/Test.pdf"
-python3 tools/pack.py work/eink work/Reader.zip --pdf work/Test.pdf
-```
-
-Replace `work/Test.pdf` in the final command with a PDF of your own. The packer starts from the clean base image, adds the document at `/documents/InkDroid.pdf` on the user partition, verifies a readback, and exports a standalone QCOW2 disk plus boot files. It does not export an existing desktop session. The preview accepts one initial import and does not overwrite an installed library.
-
-## Architecture and tests
-
-The ARM64 host runs a separate QEMU process with TCG, a 2 GiB guest, and a 128 MiB translation cache. The original reader programs checked in PW6 5.20.1 are ARM32. A private Unix socket carries RFB display updates and pointer input. The Android activity presents the reader in portrait orientation. **Save & close** pauses the CPU, saves an internal QCOW2 snapshot via the private QMP monitor and quits the emulator. A successful display connection consumes the resume marker. Force-stopping the app can lose reading progress. This build has no background service.
-
-Run `bash scripts/test.sh` for the packer and panel tests. The [desktop smoke client](tests/PanelSmoke.java) uses the same [RFB code](app/src/dev/inkdroid/app/Panel.java) as Android. See [PLAN.md](PLAN.md) for the original plan in Chinese.
+[Personal and developer builds](native/README.md) · [Original project plan](PLAN.md) · [Experimental QEMU build](FULL_SYSTEM.md)
 
 ## Design references
 
