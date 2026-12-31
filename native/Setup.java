@@ -41,8 +41,8 @@ final class Setup {
     static synchronized void install(Context app,Uri local,Firmware.Status status)throws Exception {
         File root=app.getFilesDir();
         if(ready(root))return;
-        if(Os.sysconf(OsConstants._SC_PAGESIZE)!=4096 || android.os.Process.is64Bit())
-            throw new IOException("Requires ARM32 and 4 KiB memory pages");
+        if(Os.sysconf(OsConstants._SC_PAGESIZE)!=4096)
+            throw new IOException("Requires 4 KiB memory pages");
         File ota=new File(root,"firmware.part");
         if(root.getUsableSpace()+ota.length()<2200L*1024*1024)
             throw new IOException("Free up at least 2.2 GiB and try again");

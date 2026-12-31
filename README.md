@@ -1,22 +1,31 @@
 # InkDroid
 
-Run the original Kindle Home, Library and reader on a compatible Android phone. Import a MOBI book, read offline and pick up where you left off. Setup runs entirely on the phone, without root or QEMU.
+Run the original Kindle Home, Library and reader on Android. Import a DRM-free MOBI, read offline and pick up where you left off. Setup runs on your phone without a computer, root or QEMU.
 
-**[Download InkDroid 0.1.1 APK](https://github.com/everettjf/InkDroid/releases/download/v0.1.1/InkDroid-0.1.1.apk)** · [Pixel 6 demo (MP4, 1:43)](https://github.com/everettjf/InkDroid/releases/download/v0.1.0/InkDroid-0.1.0-Pixel6.mp4) · [Release notes](https://github.com/everettjf/InkDroid/releases/tag/v0.1.1) · [Checksums](https://github.com/everettjf/InkDroid/releases/download/v0.1.1/SHA256SUMS)
+**[Download InkDroid 0.1.2 · Universal APK (3.6 MB)](https://github.com/everettjf/InkDroid/releases/download/v0.1.2/InkDroid-0.1.2.apk)** · [Release notes](https://github.com/everettjf/InkDroid/releases/tag/v0.1.2) · [Checksums](https://github.com/everettjf/InkDroid/releases/download/v0.1.2/SHA256SUMS) · [Pixel 6 demo](https://github.com/everettjf/InkDroid/releases/download/v0.1.0/InkDroid-0.1.0-Pixel6.mp4)
 
-| Kindle Home | Local library | Reading after a restart |
+**New in 0.1.2** — One APK runs on both Pixel 6 and Pixel 10 Pro. InkDroid automatically runs Kindle's ARM32 programs natively where supported and uses [ARM64 dynamic translation](native/arm64/README.md) on 64-bit-only phones.
+
+| Home · Pixel 6 | Library · Pixel 10 Pro | Resuming a book · Pixel 10 Pro |
 |:---:|:---:|:---:|
-| ![Kindle Home on Pixel 6](docs/images/home.png) | ![Two imported titles in the Kindle library](docs/images/library.png) | ![Chapter 5 of A River in Winter, resumed at 56%](docs/images/reading.png) |
+| ![Kindle Home](docs/images/home.png) | ![Field Notes at 4%](docs/images/library.png) | ![Field note 3 after restarting](docs/images/reading.png) |
 
-The demo shows the original 0.1.0 build on a Pixel 6. Only the firmware download is sped up (12×).
+The screenshots show 0.1.2. The video shows 0.1.0 with the firmware download sped up 12×.
 
 ## Will it run on my phone?
 
-**Tested on Pixel 6 running Android 17.** The Kindle programs are 32-bit ARM binaries. A phone that only runs 64-bit apps cannot install InkDroid.
+InkDroid is an experimental hobby project. Testing has been limited to two phones running Android 17. **Devices using 16 KiB memory pages are unsupported.**
+
+| Phone | Execution | Time to Home after setup |
+|---|---|---|
+| Pixel 6 | Native ARM32 | 1.6–1.8 s |
+| Pixel 10 Pro | ARM64 translation | 11.6–11.9 s |
+
+Times cover three completed cold starts per device, measured until the Kindle display attached. One additional Pixel 10 Pro run was interrupted when another app came to the foreground.
 
 | Requirement | What you need |
 |---|---|
-| Android | Android 10 or later, 32-bit ARM app support (`armeabi-v7a`) and 4 KiB memory pages |
+| Android | Android 10 or later, ARM32 or ARM64 and 4 KiB memory pages |
 | Free storage | 2.2 GiB for first launch |
 | Firmware | Kindle Paperwhite, 12th generation (PW6), version **5.20.1** |
 | Books | DRM-free MOBI6/7, including legacy MOBI inside `.azw` files, up to 128 MiB each |
@@ -25,14 +34,14 @@ EPUB, AZW3, KFX and PDF imports are unsupported. The reader works offline. Amazo
 
 ## Read your first book
 
-1. Install **InkDroid-0.1.1.apk** and open **InkDroid Reader**. Android may show a compatibility warning for the 32-bit app.
+1. Install **InkDroid-0.1.2.apk** and open **InkDroid**.
 2. Choose **Download from Amazon** (393 MiB) or **Choose a local .bin file**. Both options verify the firmware with SHA-256 before unpacking it. Keep the setup screen open. If a download stops, reopen the app and select **Resume download**.
 3. Open **Library**. If prompted to sign in, tap **Cancel**. Try *InkDroid Field Notes* or tap **Import MOBI** to add your own book.
 4. Tap the right or left edge to turn pages. Tap **Close book** and reopen the book from your library to resume reading.
 
 ## Updating InkDroid
 
-**Coming from 0.1.0?** Download the APK above and install it over your existing mobile app. Update detection starts with 0.1.1.
+**Upgrading from 0.1.0 or 0.1.1?** Install the APK over your existing mobile app to keep your books and reading positions. The name changed from InkDroid Reader to InkDroid. The package and signing key are unchanged.
 
 - Open **Settings → Check for updates** on the setup screen or reader toolbar to check GitHub for a newer stable release. The same menu includes the release notes and language selector.
 - After setup, InkDroid checks in the background when the desktop opens. A successful check is valid for 24 hours. Turn off **Daily update check** in Settings to disable automatic checks.
@@ -44,18 +53,18 @@ Books and reading positions stay on the device. Uninstalling or clearing app dat
 
 ## How it works
 
-The APK contains no Amazon firmware. On first launch, InkDroid extracts the required files from a verified update. An ARM32 host runs Kindle processes directly on the Android kernel. A private X11 display forwards touch input and presents the reader. The installer and update checker have network access, while the host limits Kindle processes to local Unix sockets.
+The APK contains no Amazon firmware. On first launch, InkDroid extracts the required files from a verified update. The app runs ARM32 Kindle processes directly where supported. On ARM64-only devices it translates them with [a32rt](https://github.com/zw3rk/a32rt). A private X11 display forwards touch input and presents the reader. The installer and update checker have network access, while the host limits Kindle processes to local Unix sockets.
 
 ## Build from source
 
-Use the [source archive](https://github.com/everettjf/InkDroid/releases/download/v0.1.1/InkDroid-0.1.1-source.zip) or check out `v0.1.1` to build the release APK (version code 7). The [display component sources](https://github.com/everettjf/InkDroid/releases/download/v0.1.1/InkDroid-display-source.zip) are available separately.
+Check out `v0.1.2` or download the [source archive](https://github.com/everettjf/InkDroid/releases/download/v0.1.2/InkDroid-0.1.2-source.zip). The [display component sources](https://github.com/everettjf/InkDroid/releases/download/v0.1.2/InkDroid-display-source.zip) are available separately. The build fetches a pinned revision of [a32rt](https://github.com/zw3rk/a32rt/tree/9da56e633d291ea9b1721135047feba48d43eb57) and applies the [Android patch](native/arm64/android.patch).
 
-On an Apple Silicon Mac, install Python 3.10+, Git, Xcode command line tools, Homebrew e2fsprogs and Android Studio with SDK Platform 35, Build Tools 36.0.0 and NDK 29.0.14206865. The build uses a trusted PW6 5.20.1 root image to generate the extraction manifest.
+On an Apple Silicon Mac, install Python 3.10+, Git, Zig (tested with 0.17.0), Xcode command line tools, Homebrew e2fsprogs and Android Studio with SDK Platform 35, Build Tools 36.0.0 and NDK 29.0.14206865. The build uses a trusted PW6 5.20.1 root image to generate the extraction manifest.
 
 ```sh
 bash scripts/test.sh
 bash native/mobile.sh /path/to/rootfs.img
-shasum -a 256 -c build/InkDroid-0.1.1.apk.sha256
+shasum -a 256 -c build/InkDroid-0.1.2.apk.sha256
 ```
 
 Keep the signing material in `work/reader-signing/` private and reuse it for upgrades. Only distribute the firmware-free mobile build.

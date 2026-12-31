@@ -23,7 +23,7 @@ public final class NativeHost extends Activity {
         if(!chinese)return reason.equals("null")?"Setup failed. Try again.":reason;
         switch(reason){
             case "Free up at least 2.2 GiB and try again":return "请至少预留 2.2 GiB 存储空间后重试。";
-            case "Requires ARM32 and 4 KiB memory pages":return "本机需要支持 32 位 ARM 应用和 4 KiB 内存页。";
+            case "Requires 4 KiB memory pages":return "本机需要使用 4 KiB 内存页。";
             case "Cannot open file":return "无法打开文件，请重新选择。";
             case "Choose PW6 5.20.1":
             case "Firmware SHA-256 mismatch":
@@ -265,6 +265,9 @@ public final class NativeHost extends Activity {
         v.setBackgroundColor(0xfff5f4ef);
         v.addView(text);
         mobile=Setup.PACKAGE.equals(getPackageName());
+        runtime=RuntimeHost.select(new File(getApplicationInfo().nativeLibraryDir),
+                mobile && android.os.Process.is64Bit(),android.os.Build.SUPPORTED_32_BIT_ABIS);
+        if(mobile)android.util.Log.i("InkDroid","Runtime "+(runtime.translated?"ARM64 DBT":"ARM32 native"));
         int pref=getPreferences(0).getInt("language",0);
         chinese=mobile && (pref==2 || (pref==0 &&
             "zh".equals(getResources().getConfiguration().getLocales().get(0).getLanguage())));
@@ -274,7 +277,7 @@ public final class NativeHost extends Activity {
             text.setGravity(Gravity.CENTER);
             text.setTextSize(21);
             text.setTypeface(Typeface.SERIF);
-            text.setText(tr("InkDroid Reader","InkDroid 阅读器"));
+            text.setText("InkDroid");
             v.setFillViewport(true);
             setContentView(console);
         }else layout();
@@ -295,7 +298,7 @@ public final class NativeHost extends Activity {
         body.setPadding(20*dp,24*dp,20*dp,24*dp);
         page.addView(body);
         TextView title=new TextView(this);
-        title.setText(tr("InkDroid Reader","InkDroid 阅读器"));
+        title.setText("InkDroid");
         title.setTextSize(30);
         title.setGravity(Gravity.CENTER);
         title.setTypeface(Typeface.SERIF);
@@ -355,7 +358,7 @@ public final class NativeHost extends Activity {
                         Setup.install(getApplicationContext(),local,(english,simplified,detail)->{
                             if(done)throw new InterruptedIOException("Setup stopped");
                             String message=tr(english,simplified)+detail;
-                            runOnUiThread(()->text.setText(tr("InkDroid Reader","InkDroid 阅读器")+"\n\n"+message+
+                            runOnUiThread(()->text.setText("InkDroid"+"\n\n"+message+
                                     tr("\n\nKeep this screen open","\n\n请保持此页面打开")));
                         });
                     } catch(Exception e){
@@ -385,7 +388,7 @@ public final class NativeHost extends Activity {
             if(s.startsWith("Preparing"))status=tr("Preparing your library…","正在准备图书馆…");
             if(s.startsWith("Starting"))status=tr(s,s.contains("again")?"正在重启 Kindle 主页…":
                     s.replace("Starting Kindle Home…","正在启动 Kindle 主页…").replace(" s elapsed"," 秒"));
-            String label=tr("InkDroid Reader","InkDroid 阅读器")+"\n\n"+status;
+            String label="InkDroid"+"\n\n"+status;
             runOnUiThread(()->text.setText(label));
         }else runOnUiThread(() -> text.append(s+"\n"));
     }
@@ -433,10 +436,21 @@ public final class NativeHost extends Activity {
         if(session.isEmpty())check(params); else launch("framework",params);
     }
 
+    private RuntimeHost runtime;
+
+    String guestLib(String name) {
+        return (mobile?new File(root,"runtime").getPath():getApplicationInfo().nativeLibraryDir)+"/"+name;
+    }
+
     void prepare() throws Exception {
         File prepared=new File(root,"runtime.ready");
-        String version=getApplicationInfo().nativeLibraryDir+"-"+getPackageManager().getPackageInfo(getPackageName(),0).lastUpdateTime;
+        String version=runtime.executable.getPath()+"-"+getPackageManager().getPackageInfo(getPackageName(),0).lastUpdateTime;
         if(prepared.exists() && version.equals(new String(Files.readAllBytes(prepared.toPath()))))return;
+        if(mobile)for(String name:getAssets().list("guest")){
+            try(InputStream in=getAssets().open("guest/"+name)){
+                Files.copy(in,new File(guestLib(name)).toPath(),StandardCopyOption.REPLACE_EXISTING);
+            }
+        }
         try (BufferedReader r = new BufferedReader(new InputStreamReader(getAssets().open("paths")))) {
             for (String line; (line=r.readLine())!=null;) {
                 String[] pair = line.split(" ");
@@ -458,10 +472,10 @@ public final class NativeHost extends Activity {
     }
 
     ProcessBuilder command(String... args) {
-        List<String> argv = new ArrayList<>(Arrays.asList(getApplicationInfo().nativeLibraryDir+"/libhost.so",root+"/lib/ld-linux-armhf.so.3","--library-path",path));
+        List<String> argv = new ArrayList<>(Arrays.asList(runtime.executable.getPath(),root+"/lib/ld-linux-armhf.so.3","--library-path",path));
         if (!args[0].startsWith("--") && !args[0].endsWith("/librender.so")) {
             argv.add("--preload");
-            argv.add(getApplicationInfo().nativeLibraryDir+"/libcompat.so");
+            argv.add(guestLib(runtime.translated?"libcompat-dbt.so":"libcompat.so"));
         }
         argv.addAll(Arrays.asList(args));
         ProcessBuilder b = new ProcessBuilder(argv).directory(root).redirectErrorStream(true);
@@ -521,7 +535,7 @@ public final class NativeHost extends Activity {
         env.put("LUA_CPATH",root+"/usr/lib/lua/?.so;"+root+"/usr/lib/ccat/?.so");
         env.put("ICU_DATA",root+"/usr/share/icu/65.1");
         env.put("INK_READER","1");
-        env.put("INK_HOST",getApplicationInfo().nativeLibraryDir+"/libhost.so");
+        env.put("INK_HOST",runtime.executable.getPath());
         env.put("INK_LIBS",path);
         env.put("INK_LD",root+"/lib/ld-linux-armhf.so.3");
         env.put("DISPLAY",":9");
@@ -662,7 +676,7 @@ public final class NativeHost extends Activity {
 
         if(!testInput()){
             long homeStart=elapsed();
-            long deadline=homeStart+(mobile?15000:60000);
+            long deadline=homeStart+(mobile && !runtime.translated?15000:60000);
             long nextRoute=Long.MAX_VALUE;
             long nextReport=elapsed()+2000;
             boolean routed=false;
@@ -692,7 +706,8 @@ public final class NativeHost extends Activity {
         if(!done && (!home.isAlive() || !x.isAlive()))throw new IOException("Kindle startup failed. See home.log and display.log");
         if(!done) {
             report("Display attached • "+elapsed()+" ms");
-            Process input=launch("pointer",getApplicationInfo().nativeLibraryDir+"/libpointer.so");
+            if(mobile)android.util.Log.i("InkDroid","Display attached in "+elapsed()+" ms");
+            Process input=launch("pointer",guestLib("libpointer.so"));
             runOnUiThread(()->{
                 if(done)return;
                 panel=new Panel(this,new File(root,"tmp/Xvfb_screen0"),input.getOutputStream());
@@ -734,7 +749,7 @@ public final class NativeHost extends Activity {
                         .setMessage(tr("Tap Library to open the sample, or Import MOBI to add a DRM-free MOBI6/7 book. If Kindle asks you to sign in, tap Cancel. Your place is saved on this device as you read.","点图书馆打开示例书，或点导入 MOBI 添加未加密的 MOBI6/7 图书。如遇登录提示，请点取消。阅读进度会自动保存在本机。"))
                         .setPositiveButton(tr("Got it","知道了"),(dialog,which)->getPreferences(0).edit().putBoolean("welcome",true).apply())
                         .show();
-                } else if(mobile)updates.onLaunch();
+                } else if(updates!=null)updates.onLaunch();
                 new Thread(panel,"X11 display").start();
             });
         }

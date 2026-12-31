@@ -1,0 +1,226 @@
+diff --git a/src/a32rt.h b/src/a32rt.h
+index fe26626..9f291dd 100644
+--- a/src/a32rt.h
++++ b/src/a32rt.h
+@@ -39,7 +39,7 @@
+ #define A32_EXIT_BKPT      6U /* Breakpoint / GDB trap */
+
+ /* Architectural limits, cache capacities, and page constants */
+-#define A32_MAX_REGIONS    512U
++#define A32_MAX_REGIONS    4096U
+ #define A32_RAS_SIZE       64U
+ #define A32_IBTC_SIZE      1024U
+ /* Mach-O __mod_init_func constructor capacity (miseipad/mi2seipad need 100+). */
+diff --git a/src/dbt/jit_priv.h b/src/dbt/jit_priv.h
+index 03fa40e..fd197f7 100644
+--- a/src/dbt/jit_priv.h
++++ b/src/dbt/jit_priv.h
+@@ -25,11 +25,11 @@
+ #include <pthread.h>
+ #endif
+
+-#define A32_CODE_CACHE_SIZE (32U * 1024U * 1024U)                 /* 32 MiB RX code cache */
+-#define A32_CACHE_PAGES     (A32_CODE_CACHE_SIZE / A32_PAGE_SIZE) /* 8192 pages */
+-#define A32_HT_SIZE         131072U                               /* Must be a power of 2 */
++#define A32_CODE_CACHE_SIZE (96U * 1024U * 1024U)                 /* 96 MiB RX code cache */
++#define A32_CACHE_PAGES     (A32_CODE_CACHE_SIZE / A32_PAGE_SIZE) /* 24576 pages */
++#define A32_HT_SIZE         262144U                               /* Must be a power of 2 */
+ #define A32_HT_MASK         (A32_HT_SIZE - 1U)
+-#define A32_SIDE_TABLE_SIZE 262144U
++#define A32_SIDE_TABLE_SIZE 2097152U
+ #define MAX_STAGE_PC_MAP    256U
+ #define A32_AOT_MAX_WORDS   4096U
+ #define A32_MAX_EXIT_SLOTS  8U
+diff --git a/src/elf32.c b/src/elf32.c
+index df1338c..f621f5f 100644
+--- a/src/elf32.c
++++ b/src/elf32.c
+@@ -432,7 +432,7 @@ int a32_elf_load(a32_ctx_t *ctx, int exec_fd, const char *path, a32_elf_info_t *
+         }
+     }
+
+-    int rc = load_elf32_image(ctx, fd, 0x00400000U, path ? path : "[guest]", out_info);
++    int rc = load_elf32_image(ctx, fd, 0x10000000U, path ? path : "[guest]", out_info);
+     close(fd);
+     if (rc != 0) {
+         return -1;
+diff --git a/src/main.c b/src/main.c
+index a2ec0b8..e905779 100644
+--- a/src/main.c
++++ b/src/main.c
+@@ -182,6 +182,27 @@ static void usage(const char *prog)
+             prog, prog);
+ }
+
++#include <linux/filter.h>
++#include <linux/seccomp.h>
++#include <sys/prctl.h>
++#include <sys/socket.h>
++#include <stddef.h>
++// The Android installer needs INTERNET. Limit guest socket creation to
++// local IPC, so the reader retains its offline behavior after setup.
++static void offline(void) {
++    struct sock_filter rules[]={
++        BPF_STMT(BPF_LD|BPF_W|BPF_ABS,offsetof(struct seccomp_data,nr)),
++        BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K,__NR_socket,0,2),
++        BPF_STMT(BPF_LD|BPF_W|BPF_ABS,offsetof(struct seccomp_data,args[0])),
++        BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K,AF_UNIX,0,1),
++        BPF_STMT(BPF_RET|BPF_K,SECCOMP_RET_ALLOW),
++        BPF_STMT(BPF_RET|BPF_K,SECCOMP_RET_ERRNO|EACCES),
++    };
++    struct sock_fprog filter={sizeof rules/sizeof rules[0],rules};
++    if(prctl(PR_SET_NO_NEW_PRIVS,1,0,0,0) ||
++       prctl(PR_SET_SECCOMP,SECCOMP_MODE_FILTER,&filter,0,0)){ perror("offline"); exit(1); }
++}
++
+ int main(int argc, char **argv, char **envp)
+ {
+     if (argc < 2) {
+@@ -189,6 +210,7 @@ int main(int argc, char **argv, char **envp)
+         return 1;
+     }
+
++    if (getenv("INK_OFFLINE")) offline();
+     static a32_ctx_t ctx;
+     memset(&ctx, 0, sizeof(ctx));
+ #if defined(__linux__)
+diff --git a/src/os/os_sys_fs_arm.c b/src/os/os_sys_fs_arm.c
+index a938805..9b1cf5a 100644
+--- a/src/os/os_sys_fs_arm.c
++++ b/src/os/os_sys_fs_arm.c
+@@ -515,6 +515,24 @@ int a32_sys_dispatch_fs_arm(a32_ctx_t *ctx)
+         break;
+     }
+
++    case 144U /* ARM_NR_msync */: {
++        uint64_t aligned_len = ((uint64_t)a1 + 0xFFFULL) & ~0xFFFULL;
++        FAIL_EINVAL_IF((a0 & 0xFFFU) != 0U || a0 < 0x1000U ||
++                       (uint64_t)a0 + (uint64_t)a1 > 0xFFFF0000ULL ||
++                       (uint64_t)a0 + aligned_len > 0xFFFF0000ULL);
++#if defined(__linux__)
++        if (a1 > 0U) {
++            /* Validate the VMA range first, then issue one msync (A32-R9-1). */
++            a32_vm_sync_ctx(ctx);
++            if (!guest_range_mapped(ctx, a0, (uint32_t)aligned_len, PROT_NONE)) {
++                FAIL_ERR(ENOMEM);
++            }
++        }
++        ctx->regs[0] = host_ret(msync(a32_guest_ptr(ctx, a0), (size_t)a1, (int)a2));
++#endif
++        break;
++    }
++
+     case ARM_NR_madvise: {
+         uint64_t aligned_len = ((uint64_t)a1 + 0xFFFULL) & ~0xFFFULL;
+         FAIL_EINVAL_IF((a0 & 0xFFFU) != 0U || a0 < 0x1000U ||
+diff --git a/src/os/os_sys_path.c b/src/os/os_sys_path.c
+index f3319ce..23611cb 100644
+--- a/src/os/os_sys_path.c
++++ b/src/os/os_sys_path.c
+@@ -666,6 +666,24 @@ int try_open_virtual_proc(a32_ctx_t *ctx, const char *gpath, const char *resolve
+      * never hand raw host /proc or /sys to the guest. */
+     char clean[PATH_MAX];
+     if (clean_guest_vpath(gpath, clean, sizeof(clean)) == 0) {
++        if (strcmp(clean, "/proc/sys/kernel/random/uuid") == 0) {
++            /* Linux returns a fresh version 4 UUID on every open. */
++            unsigned char raw[16];
++            char buf[38];
++            if (syscall(SYS_getrandom, raw, sizeof(raw), 0) != (long)sizeof(raw)) {
++                return -EIO;
++            }
++            raw[6] = (raw[6] & 15U) | 64U;
++            raw[8] = (raw[8] & 63U) | 128U;
++            size_t pos = 0;
++            for (size_t i = 0; i < sizeof(raw); i++) {
++                if (i == 4 || i == 6 || i == 8 || i == 10) buf[pos++] = '-';
++                snprintf(buf + pos, 3, "%02x", (unsigned)raw[i]);
++                pos += 2;
++            }
++            buf[pos++] = '\n';
++            return create_anon_file("uuid", buf, pos);
++        }
+         if (strcmp(clean, "/proc/cpuinfo") == 0) {
+             return create_proc_cpuinfo();
+         }
+diff --git a/src/os/os_sys_sock.c b/src/os/os_sys_sock.c
+index a4b941c..e954b83 100644
+--- a/src/os/os_sys_sock.c
++++ b/src/os/os_sys_sock.c
+@@ -423,8 +423,7 @@ int a32_sys_dispatch_sock(a32_ctx_t *ctx)
+         struct sockaddr *sa = a1 ? a32_guest_ptr(ctx, a1) : NULL;
+         socklen_t *salen    = a2 ? (socklen_t *)a32_guest_ptr(ctx, a2) : NULL;
+ #if defined(__linux__)
+-        int r = (nr == ARM_NR_accept4) ? accept4((int)a0, sa, salen, (int)a3)
+-                                       : accept((int)a0, sa, salen);
++        int r = (int)syscall(SYS_accept4, (int)a0, sa, salen, nr == ARM_NR_accept4 ? (int)a3 : 0);
+ #else
+         int r = accept((int)a0, sa, salen);
+ #endif
+diff --git a/src/os/os_sys_thread_sig.c b/src/os/os_sys_thread_sig.c
+index 025c410..66ed2bb 100644
+--- a/src/os/os_sys_thread_sig.c
++++ b/src/os/os_sys_thread_sig.c
+@@ -723,41 +723,17 @@ static int dispatch_thread_sig(a32_ctx_t *ctx)
+     case ARM_NR_geteuid32: ctx->regs[0] = (uint32_t)geteuid(); break;
+     case ARM_NR_getgid32: ctx->regs[0] = (uint32_t)getgid(); break;
+     case ARM_NR_getegid32: ctx->regs[0] = (uint32_t)getegid(); break;
+-    case ARM_NR_setuid32: ctx->regs[0] = host_ret(setuid((uid_t)a0)); break;
+-    case ARM_NR_setgid32: ctx->regs[0] = host_ret(setgid((gid_t)a0)); break;
+-    case ARM_NR_setreuid32: ctx->regs[0] = host_ret(setreuid((uid_t)a0, (uid_t)a1)); break;
+-    case ARM_NR_setregid32: ctx->regs[0] = host_ret(setregid((gid_t)a0, (gid_t)a1)); break;
+-
++    /* Android app processes cannot switch identities. */
++    case ARM_NR_setgroups32:
++    case ARM_NR_setuid32:
++    case ARM_NR_setgid32:
++    case ARM_NR_setreuid32:
++    case ARM_NR_setregid32:
+     case ARM_NR_setresuid:
+-    case ARM_NR_setresuid32: {
+-        bool is16 = (nr == ARM_NR_setresuid);
+-        uid_t r = (uid_t)(is16 ? id16_to_32(a0) : a0);
+-        uid_t e = (uid_t)(is16 ? id16_to_32(a1) : a1);
+-        uid_t s = (uid_t)(is16 ? id16_to_32(a2) : a2);
+-#if defined(__linux__)
+-        ctx->regs[0] = host_ret(syscall(SYS_setresuid, r, e, s));
+-#else
+-        (void)s;
+-        ctx->regs[0] = host_ret(setreuid(r, e));
+-#endif
+-        break;
+-    }
+-
++    case ARM_NR_setresuid32:
+     case ARM_NR_setresgid:
+-    case ARM_NR_setresgid32: {
+-        bool is16 = (nr == ARM_NR_setresgid);
+-        gid_t r = (gid_t)(is16 ? id16_to_32(a0) : a0);
+-        gid_t e = (gid_t)(is16 ? id16_to_32(a1) : a1);
+-        gid_t s = (gid_t)(is16 ? id16_to_32(a2) : a2);
+-#if defined(__linux__)
+-        ctx->regs[0] = host_ret(syscall(SYS_setresgid, r, e, s));
+-#else
+-        (void)s;
+-        ctx->regs[0] = host_ret(setregid(r, e));
+-#endif
+-        break;
+-    }
+-
++    case ARM_NR_setresgid32:
++        FAIL_ERR(EPERM);
+     case ARM_NR_getresuid32:
+     case ARM_NR_getresgid32: {
+         FAIL_EFAULT_IF(a0 == 0U || a1 == 0U || a2 == 0U ||
+@@ -788,12 +764,6 @@ static int dispatch_thread_sig(a32_ctx_t *ctx)
+         ctx->regs[0] = host_ret(getgroups((int)a0, a0 > 0U ? (gid_t *)a32_guest_ptr(ctx, a1) : NULL));
+         break;
+
+-    case ARM_NR_setgroups32:
+-        FAIL_EINVAL_IF((int32_t)a0 < 0 || a0 > 65536U);
+-        FAIL_EFAULT_IF(a0 > 0U && a1 < 0x1000U);
+-        ctx->regs[0] = host_ret(setgroups((int)a0, a0 > 0U ? (const gid_t *)a32_guest_ptr(ctx, a1) : NULL));
+-        break;
+-
+     case ARM_NR_set_tid_address:
+         ctx->clear_child_tid = a0;
+         ctx->regs[0] = (uint32_t)get_host_tid(ctx);

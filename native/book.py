@@ -7,7 +7,7 @@ import sys
 title = b'InkDroid Field Notes'
 pages = []
 for i in range(1, 49):
-    pages.append(f'<h1>Field note {i}</h1><p>InkDroid on Pixel 6</p>'
+    pages.append(f'<h1>Field note {i}</h1><p>InkDroid on Android</p>'
                  f'<p>This is chapter {i} of a local test book. '
                  'Follow the path past the pines and down to the river. '
                  'The water carries a scattering of yellow leaves.</p>')

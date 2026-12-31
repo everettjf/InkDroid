@@ -26,11 +26,13 @@ manifest=native/AndroidManifest.xml
 if [[ -n ${INK_MOBILE_IMAGE:-} ]]; then
     python3 native/recipe.py "$INK_MOBILE_IMAGE" "$1" "$out" "$deps"
     sed -e 's/package="dev.inkdroid.nativehost"/package="dev.inkdroid.mobile"/' \
-        -e 's/versionCode="2"/versionCode="7"/;s/versionName="0.2.0"/versionName="0.1.1"/' \
+        -e 's/versionCode="2"/versionCode="8"/;s/versionName="0.2.0"/versionName="0.1.2"/' \
         -e 's/android:name=".NativeHost"/android:name="dev.inkdroid.nativehost.NativeHost" android:launchMode="singleTask"/' \
-        -e 's/android:debuggable="true"/android:debuggable="false" android:usesCleartextTraffic="false"/' \
-        -e 's/InkDroid Native/InkDroid Reader/' \
+        -e 's/android:debuggable="true"/android:multiArch="true" android:debuggable="false" android:usesCleartextTraffic="false"/' \
+        -e 's/InkDroid Native/InkDroid/' \
         -e 's|<uses-sdk|<uses-permission android:name="android.permission.INTERNET"/> <uses-sdk|' "$manifest" > "$out/AndroidManifest.xml"
+    "$sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/darwin-x86_64/bin/clang" --target=armv7a-linux-gnueabihf -fuse-ld=lld -O2 -Wall -fno-builtin-fopen -nostdlib -shared -fPIC -Wl,-z,noexecstack -DINK_DBT native/compat.c "$1/lib/libc.so.6" -o "$out/libcompat-dbt.so"
+    bash native/arm64/build.sh "$out"
     manifest="$out/AndroidManifest.xml"
 elif [[ ${INK_READER_BUILD:-0} == 1 ]]; then
     sed -e 's/package="dev.inkdroid.nativehost"/package="dev.inkdroid.reader"/' \
@@ -51,7 +53,8 @@ fi
 zipalign -f -P 16 4 base.apk aligned.apk
 if [[ -n ${INK_MOBILE_IMAGE:-} ]]; then
     cd ../..
-    bash native/sign-reader.sh "$out/aligned.apk" build/InkDroid-0.1.1.apk
+    python3 native/arm64/check.py "$out/aligned.apk"
+    bash native/sign-reader.sh "$out/aligned.apk" build/InkDroid-0.1.2.apk
     exit 0
 fi
 if [[ ${INK_READER_BUILD:-0} == 1 ]]; then

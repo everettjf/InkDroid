@@ -1,0 +1,5 @@
+a32rt, https://github.com/zw3rk/a32rt
+Copyright 2026 Moritz Angermann <moritz@zw3rk.com>, zw3rk pte. ltd.
+Licensed under Apache-2.0. See LICENSE-a32rt.
+InkDroid modifies the Linux runtime for Android application processes,
+guest VM and translation cache sizing, ELF loading and virtual proc files.

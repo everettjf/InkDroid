@@ -112,10 +112,16 @@ int backtrace(void **array,int n){
 // Xkbcomp is already running as the app UID and GID.
 int setuid(unsigned id){
     if(id==getuid())return 0;
+#ifdef INK_DBT
+    *__errno_location()=1;return -1;
+#endif
     int (*f)(unsigned)=dlsym(NEXT,"setuid");return f(id);
 }
 int setgid(unsigned id){
     if(id==getgid())return 0;
+#ifdef INK_DBT
+    *__errno_location()=1;return -1;
+#endif
     int (*f)(unsigned)=dlsym(NEXT,"setgid");return f(id);
 }
 // Route firmware log messages to the per-process private log.
@@ -273,3 +279,11 @@ int connect_offline(void *client,unsigned timeout){
     int (*real)(void*,unsigned)=dlsym(NEXT,SYNC_CONNECT);
     return real(client,getenv("INK_SESSION") && timeout>1 ? 1 : timeout);
 }
+
+#ifdef INK_DBT
+// Reject identity changes before glibc broadcasts setxid to every guest thread.
+int setgroups(size_t count,const unsigned *groups){
+    *__errno_location()=1;
+    return -1;
+}
+#endif
