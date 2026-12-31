@@ -26,7 +26,7 @@ manifest=native/AndroidManifest.xml
 if [[ -n ${INK_MOBILE_IMAGE:-} ]]; then
     python3 native/recipe.py "$INK_MOBILE_IMAGE" "$1" "$out" "$deps"
     sed -e 's/package="dev.inkdroid.nativehost"/package="dev.inkdroid.mobile"/' \
-        -e 's/versionCode="2"/versionCode="3"/;s/versionName="0.2.0"/versionName="0.3.0-rc1"/' \
+        -e 's/versionCode="2"/versionCode="4"/;s/versionName="0.2.0"/versionName="0.3.0-rc2"/' \
         -e 's/android:name=".NativeHost"/android:name="dev.inkdroid.nativehost.NativeHost" android:launchMode="singleTask"/' \
         -e 's/android:debuggable="true"/android:debuggable="false" android:usesCleartextTraffic="false"/' \
         -e 's/InkDroid Native/InkDroid Reader/' \
@@ -51,7 +51,7 @@ fi
 zipalign -f -P 16 4 base.apk aligned.apk
 if [[ -n ${INK_MOBILE_IMAGE:-} ]]; then
     cd ../..
-    bash native/sign-reader.sh "$out/aligned.apk" build/InkDroid-0.3.0-rc1.apk
+    bash native/sign-reader.sh "$out/aligned.apk" build/InkDroid-0.3.0-rc2.apk
     exit 0
 fi
 if [[ ${INK_READER_BUILD:-0} == 1 ]]; then

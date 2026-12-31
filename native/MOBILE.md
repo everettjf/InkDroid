@@ -1,10 +1,10 @@
-# InkDroid Reader 0.3.0-rc1 · 手机首次初始化
+# InkDroid Reader 0.3.0-rc2 · 手机首次初始化
 
 适用于能安装 armeabi-v7a 应用、使用 4 KiB 内存页的 Android 10 及以上设备。以 Pixel 6 为验证目标。仅支持 64 位应用的设备无法安装。无需电脑、Root 或 QEMU。
 
-1. 安装 `InkDroid-0.3.0-rc1.apk`。它使用独立包名 `dev.inkdroid.mobile`，与旧版个人包的书库、进度相互独立。系统若提示 32 位应用兼容性，确认后继续。
-2. 首次打开即联网，建议先连 Wi-Fi，预留 2.2 GiB，保持初始化界面打开。下载约 393 MiB，可能产生流量费用。中断后重新打开会尝试续传。
-3. 应用校验完整固件、解出并核对文件、创建离线书库。成功后清理固件和临时镜像。失败时可点 Retry，或点 Choose file 选择从[亚马逊下载的原始 .bin](https://s3.amazonaws.com/firmwaredownloads/update_kindle_all_new_paperwhite_12th_5.20.1.bin)。仅接受 Paperwhite 第 12 代 5.20.1。
+1. 安装 `InkDroid-0.3.0-rc2.apk`。它使用独立包名 `dev.inkdroid.mobile`，与旧版个人包的书库、进度相互独立。系统若提示 32 位应用兼容性，确认后继续。
+2. 预留 2.2 GiB 空间，首次打开选择固件来源。选 **Choose a local .bin file** 可离线导入[亚马逊原始固件](https://s3.amazonaws.com/firmwaredownloads/update_kindle_all_new_paperwhite_12th_5.20.1.bin)，仅接受 Paperwhite 第 12 代 5.20.1。选 **Download from Amazon** 下载约 393 MiB，建议使用 Wi-Fi。中断后点 **Resume download** 继续下载。
+3. 保持初始化界面打开。两种方式都会校验完整固件、解包并创建离线书库。取消选取或校验失败会返回选择页，不会自动联网。成功后清理临时文件，保留你选取的原文件。下次启动直接进入桌面。
 4. 在 Library 里打开 InkDroid Field Notes。遇到登录提示点 Cancel。用 Import MOBI 导入可信、无 DRM 的 MOBI6/7 或包含同格式的 .azw，单本不超过 128 MiB。点左右边缘翻页。Close book 关书后可从书库续读。卸载或清除应用数据会丢失本地书库和进度。
 
 ## 来源和许可
@@ -19,10 +19,10 @@ APK 包含项目代码、示例和 Debian 的显示组件。各组件版权声�
 
 ```sh
 bash native/mobile.sh /path/to/rootfs.img
-shasum -a 256 -c build/InkDroid-0.3.0-rc1.apk.sha256
+shasum -a 256 -c build/InkDroid-0.3.0-rc2.apk.sha256
 bash scripts/test.sh
 "/Applications/Android Studio.app/Contents/jbr/Contents/Home/bin/java" -Xmx64m -cp build/test \
-    dev.inkdroid.nativehost.FirmwareTest build/InkDroid-0.3.0-rc1.apk build
+    dev.inkdroid.nativehost.FirmwareTest build/InkDroid-0.3.0-rc2.apk build
 ```
 
 最后一条会测试错误文件拒绝、真实下载中断与续传、使用签名包内清单解包。末尾可追加本地 .bin 路径跳过下载。测试数据保留在 build/pw6-* 供比对，不能发布。发布前用全新应用数据实测下载、开书、翻页、关闭、强制停止和再次打开。不要发布个人版 InkDroidReader.apk、开发版、签名材料、提取目录或固件。

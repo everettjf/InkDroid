@@ -2,11 +2,11 @@
 
 InkDroid runs Kindle Paperwhite 6 software locally on Android. The native reader requires 32-bit ARM app support and 4 KiB pages. It uses neither root nor QEMU.
 
-## InkDroid Reader 0.3.0-rc1
+## InkDroid Reader 0.3.0-rc2
 
 [手机安装和构建说明](native/MOBILE.md) · Android 10+ · Tested target: Pixel 6
 
-Install the mobile APK and open it on Wi-Fi with 2.2 GiB free. Setup automatically downloads the pinned PW6 5.20.1 update from Amazon (393 MiB), verifies SHA-256, and prepares the reader on the phone. Interrupted downloads can resume. Reading works offline. The mobile APK excludes Amazon firmware and uses a separate library from the earlier personal build.
+Install the mobile APK and open it on Wi-Fi with 2.2 GiB free. Choose a local PW6 5.20.1 .bin file or download the update from Amazon (393 MiB). Both paths verify SHA-256 and prepare the reader on the phone. Interrupted downloads can resume. Reading works offline. The mobile APK excludes Amazon firmware and uses a separate library from the earlier personal build.
 
 ## InkDroid Reader 0.2.0
 

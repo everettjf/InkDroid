@@ -35,7 +35,7 @@ public final class NativeHost extends Activity {
         super.onActivityResult(request,result,data);
         if(request==43){
             if(result==RESULT_OK && data!=null && data.getData()!=null)startReader(data.getData());
-            else setupError("Select a file or resume the download.");
+            else chooseFirmware(null);
             return;
         }
         if(request!=42 || result!=RESULT_OK || data==null || data.getData()==null)return;
@@ -209,25 +209,71 @@ public final class NativeHost extends Activity {
             v.setFillViewport(true);
             setContentView(console);
         }else layout();
-        startReader(null);
+        if(mobile && !Setup.ready(root))chooseFirmware(null);
+        else startReader(null);
     }
 
-    private void setupError(String message){
+    private void chooseFirmware(String error){
         if(done || isFinishing())return;
         console.setKeepScreenOn(false);
-        text.setText("InkDroid Reader");
-        new android.app.AlertDialog.Builder(this)
-            .setTitle("Kindle setup paused")
-            .setMessage(message+"\n\nUse Amazon's Paperwhite 12th generation 5.20.1 .bin file.")
-            .setPositiveButton("Retry",(d,w)->startReader(null))
-            .setNeutralButton("Choose file",(d,w)->startActivityForResult(
-                new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT)
-                    .addCategory(android.content.Intent.CATEGORY_OPENABLE).setType("*/*"),43))
-            .setNegativeButton("Exit",(d,w)->finish()).setOnCancelListener(d->finish()).show();
+        int dp=Math.round(getResources().getDisplayMetrics().density);
+        ScrollView page=new ScrollView(this);
+        page.setFillViewport(true);
+        page.setBackgroundColor(0xfff5f4ef);
+        LinearLayout body=new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setGravity(Gravity.CENTER);
+        body.setPadding(20*dp,24*dp,20*dp,24*dp);
+        page.addView(body);
+        TextView title=new TextView(this);
+        title.setText("InkDroid Reader");
+        title.setTextSize(30);
+        title.setGravity(Gravity.CENTER);
+        title.setTypeface(Typeface.SERIF);
+        title.setTextColor(0xff183c33);
+        body.addView(title);
+        TextView info=new TextView(this);
+        info.setTextSize(16);
+        info.setGravity(Gravity.CENTER);
+        info.setTextColor(0xff40584f);
+        info.setPadding(0,8*dp,0,10*dp);
+        info.setText("Kindle Paperwhite · 12th generation\nFirmware 5.20.1 · 2.2 GiB free space required");
+        body.addView(info);
+        if(error!=null){
+            TextView warning=new TextView(this);
+            warning.setTextColor(0xff9d3625);
+            warning.setText(error);
+            warning.setGravity(Gravity.CENTER);
+            body.addView(warning);
+        }
+        long saved=new File(root,"firmware.part").length();
+        Button download=button(saved==Firmware.SIZE?"Verify and install download":
+                saved>0?"Resume download · "+(saved>>20)+" MiB saved":"Download from Amazon · 393 MiB");
+        Button local=button("Choose a local .bin file");
+        for(Button option:new Button[]{download,local}){
+            android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();
+            bg.setCornerRadius(4*dp);
+            bg.setStroke(1,0xff174938);
+            bg.setColor(option==download?0xff174938:0xfff5f4ef);
+            option.setBackground(bg);
+            if(option==download)option.setTextColor(Color.WHITE);
+            option.setMinHeight(50*dp);
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
+            lp.topMargin=4*dp;
+            body.addView(option,lp);
+        }
+        download.setOnClickListener(v->startReader(null));
+        local.setOnClickListener(v->startActivityForResult(
+            new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(android.content.Intent.CATEGORY_OPENABLE).setType("*/*"),43));
+        setContentView(page);
     }
 
     private void startReader(android.net.Uri local){
-        if(mobile && !Setup.ready(root))console.setKeepScreenOn(true);
+        if(mobile && !Setup.ready(root)){
+            setContentView(console);
+            console.setKeepScreenOn(true);
+        }
         worker.execute(() -> {
             try {
                 if(mobile && !Setup.ready(root)){
@@ -237,7 +283,7 @@ public final class NativeHost extends Activity {
                             runOnUiThread(()->text.setText("InkDroid Reader\n\n"+message+"\n\nKeep this screen open"));
                         });
                     } catch(Exception e){
-                        runOnUiThread(()->setupError(e.toString()));
+                        runOnUiThread(()->chooseFirmware(e.getMessage()==null?"Setup failed. Try again.":e.getMessage()));
                         return;
                     }
                     runOnUiThread(()->console.setKeepScreenOn(false));
